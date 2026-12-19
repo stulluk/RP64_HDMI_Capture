@@ -6,6 +6,7 @@
 #   hdmi_client.sh snapshot <ms1|ms2|ms3> <out.jpg>
 #   hdmi_client.sh record   <ms1|ms2|ms3> <seconds> <out.mkv>   (MJPEG and PCM, no re-encode)
 #   hdmi_client.sh state    <ms1|ms2|ms3>
+#   hdmi_client.sh mode     <ms1|ms2|ms3> [1080p30|1080p25|720p50|720p60]   (no mode: show it)
 #   hdmi_client.sh urls     <ms1|ms2|ms3>
 # Environment: HDMI_BOX (default 192.168.1.36)
 set -euo pipefail
@@ -15,7 +16,7 @@ NAME="${2:-}"
 BOX="${HDMI_BOX:-192.168.1.36}"
 case "$NAME" in
   ms1 | ms2 | ms3) N="${NAME#ms}" ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 VIDEO="http://$BOX:808$N"
 AUDIO="http://$BOX:809$N"
@@ -47,15 +48,28 @@ case "$CMD" in
     curl -fsS --max-time 5 "$AUDIO/state"
     echo
     ;;
+  mode)
+    # Switching restarts the video stream of the stick: readers are cut off for a moment.
+    if [ -n "${3:-}" ]; then
+      curl -fsS --max-time 30 -X POST -H "Content-Type: application/json" \
+        -H "X-Requested-With: hdmi-control" \
+        -d "{\"stick\": \"$NAME\", \"mode\": \"$3\"}" "http://$BOX:8080/api/mode"
+      echo
+      sleep 3
+    fi
+    curl -fsS --max-time 5 "http://$BOX:8080/api/state?stick=$NAME"
+    echo
+    ;;
   urls)
     echo "video stream : $VIDEO/stream"
     echo "snapshot     : $VIDEO/snapshot"
     echo "video state  : $VIDEO/state"
     echo "audio stream : $AUDIO/audio.wav"
     echo "audio state  : $AUDIO/state"
+    echo "control page : http://$BOX:8080/$NAME"
     ;;
   *)
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

@@ -19,13 +19,42 @@ shows after it has been idle, and the "device busy" conflicts between readers.
 
 Per stick, video port `808N`, audio port `809N`:
 
-- `/stream` MJPEG (multipart), 1920x1080, 25 fps
+- `/stream` MJPEG (multipart), 1920x1080, 30 fps (set on the box since 2026-12-20; default 25)
 - `/snapshot` one JPEG, the current frame (answers in about 10 ms)
 - `/state` JSON (video: online, resolution, fps, clients; audio: clients, level of the last
   second, seconds captured)
 - `/audio.wav` endless WAV, PCM s16le, 48000 Hz, stereo, 1.54 Mbit/s
 
-There is no login: everybody on the LAN can read the streams.
+There is no login: everybody on the LAN can read the streams and switch the modes.
+
+### Control page: watch a stream and switch its mode
+
+`http://192.168.1.36:8080/` lists the sticks; `http://192.168.1.36:8080/ms3` shows the live
+picture of ms3, what the stick delivers (resolution, frames per second), the audio level,
+a player for the sound, and one button per mode:
+
+| Button | Mode |
+|---|---|
+| 1080p30 | 1920x1080, 30 fps (set on ms1 and ms3 since 2026-12-20) |
+| 1080p25 | 1920x1080, 25 fps |
+| 720p50 | 1280x720, 50 fps |
+| 720p60 | 1280x720, 60 fps |
+
+A button writes the mode into `/etc/rp64-hdmi-capture/msN.env` and restarts the video
+stream of that stick. Every reader of that stream is cut off for a moment (the picture was
+back 0.4 s after the request in the test) and then gets the new resolution. The audio
+stream keeps running. The setting stays after a reboot. The same from a shell:
+
+```bash
+tools/hdmi_client.sh mode ms3 720p60
+```
+
+```bash
+tools/hdmi_client.sh mode ms3
+```
+
+Tell the other users of a stick before you switch it: a script that compares pictures gets
+another resolution.
 
 With the helper `tools/hdmi_client.sh` (needs `curl`, and `ffmpeg` for `record`):
 
@@ -105,6 +134,10 @@ HDMI source -> MS2109 stick -> USB hub -> rp64
 - Settings per stick: `/etc/rp64-hdmi-capture/msN.env` on the box (ports, resolution,
   frame rate). After a change: `systemctl restart hdmi-video@msN hdmi-audio@msN`.
 - Both run as the system user `hdmicap` (groups `video`, `audio`).
+- Control page: `board/files/hdmi_control_httpd.py` (`hdmi-control.service`, port 8080,
+  enabled at boot). It runs as root because it restarts `hdmi-video@msN.service`; it can
+  write only `/etc/rp64-hdmi-capture`, knows only the four modes above, and takes a mode
+  change only as a POST with the header `X-Requested-With: hdmi-control`.
 
 ## Installation
 
@@ -139,8 +172,8 @@ ssh rp64 bash -s -- 20 < tools/board_cpu.sh
 
 ## Measured on 2026-12-20
 
-Setup: two sticks on the USB 2.0 side of one USB hub on the board's Type-C port, Gigabit
-Ethernet, client = amdpc. Raw output: `logs/measure_2026-12-20.log`.
+Setup of the first run: two sticks on the USB 2.0 side of one USB hub on the board's Type-C
+port, both at 25 fps, Gigabit Ethernet, client = amdpc. Raw output: `logs/measure_2026-12-20.log`.
 
 | | ms1 | ms3 |
 |---|---|---|
@@ -171,6 +204,39 @@ Ethernet, client = amdpc. Raw output: `logs/measure_2026-12-20.log`.
   (seen in the kernel log), then not again during this work. Cause not found; a loose plug
   is possible.
 
+### Both sticks at 30 fps, one USB bus each (2026-12-20, later)
+
+ms1 was moved to a USB 2.0 Type-A port of the board (its own bus), ms3 stayed on the hub.
+Both set to `FPS=30` in `/etc/rp64-hdmi-capture/msN.env`:
+
+| | ms1 | ms3 |
+|---|---|---|
+| Video | 1920x1080, 29.99 fps | 1920x1080, 29.95 fps |
+| Video bit rate | 53.7 Mbit/s | 67.0 Mbit/s |
+| Delay box to client | median 5 ms, max 10 ms | median 6 ms, max 8 ms |
+| CPU of the box, one client per stream | video 13 %, audio 9 % | video 18 %, audio 7 % |
+
+No USB bandwidth error, no disconnect. The sources are 50 Hz receivers: at 30 fps the stick
+has to repeat or drop source frames, 25 or 50 fps match them.
+
+### Which modes are real (2026-12-20, each stick on its own USB bus)
+
+The sticks list 1920x1080 MJPEG at 10, 20, 25, 30 and 60 fps (no 50), and 1280x720 at up to
+60 fps.
+
+| Mode asked | What arrives |
+|---|---|
+| 1920x1080 @25 | 25 fps |
+| 1920x1080 @30 | 30 fps (ms1 30.0, ms3 29.9) |
+| 1920x1080 @50 | not offered; the driver turns it into the 60 fps mode |
+| 1920x1080 @60 | **30 real frames per second.** The stick sends 60 buffers per second, every second one is an empty frame of 4 bytes. uStreamer drops them, clients get 30 fps |
+| 1280x720 @50 | 50 fps (ms1 49.97, ms3 49.64) |
+| 1280x720 @60 | 60 fps (ms1 60.01, ms3 59.45) |
+
+So 1080p goes up to 30 fps; a true 50 or 60 fps needs 720p. A plain frame counter on the
+device is fooled by the 1080p60 mode (it counts the empty frames too): count frames larger
+than a few bytes.
+
 Not measured:
 
 - The delay inside the stick (HDMI in to USB frame). The 4-6 ms above is only the box and
@@ -193,9 +259,9 @@ Not measured:
 |---|---|
 | `board/10_packages.sh` | packages for the board |
 | `board/20_install.sh` | installs rules, units and settings on the board |
-| `board/files/` | udev rules, systemd units, audio server, default settings |
+| `board/files/` | udev rules, systemd units, audio server, control page server, default settings |
 | `tools/deploy.sh` | PC: send `board/files/` to the board and install |
-| `tools/hdmi_client.sh` | PC: snapshot, record, state, urls |
+| `tools/hdmi_client.sh` | PC: snapshot, record, state, mode, urls |
 | `tools/measure_streams.py` | PC: frame rate, bit rate, delay of the streams |
 | `tools/board_cpu.sh` | board: CPU use per stream service |
 | `rp64_hdmi_capture-lab-setup.json` | lab wiring: board, hub, sticks, sources, relays |

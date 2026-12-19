@@ -15,11 +15,13 @@ getent passwd hdmicap > /dev/null \
 
 install -d -m 755 "$LIB" "$CONF"
 install -m 755 "$SRC/hdmi_audio_httpd.py" "$LIB/hdmi_audio_httpd.py"
+install -m 755 "$SRC/hdmi_control_httpd.py" "$LIB/hdmi_control_httpd.py"
 install -m 644 "$SRC/README" "$LIB/README"
 for f in "$SRC"/ms*.env; do
   [ -f "$CONF/$(basename "$f")" ] || install -m 644 "$f" "$CONF/"
 done
-install -m 644 "$SRC/hdmi-video@.service" "$SRC/hdmi-audio@.service" /etc/systemd/system/
+install -m 644 "$SRC/hdmi-video@.service" "$SRC/hdmi-audio@.service" \
+  "$SRC/hdmi-control.service" /etc/systemd/system/
 install -m 644 "$SRC/98-hdmi-capture.rules" /etc/udev/rules.d/98-hdmi-capture.rules
 
 systemctl daemon-reload
@@ -33,9 +35,12 @@ sleep 3
 for u in $(systemctl list-units --plain --no-legend 'hdmi-video@*' 'hdmi-audio@*' | awk '{print $1}'); do
   systemctl restart "$u"
 done
+# The control page (mode buttons) runs all the time.
+systemctl enable -q hdmi-control.service
+systemctl restart hdmi-control.service
 sleep 4
 
 for l in /dev/hdmi-ms*; do [ -e "$l" ] && echo "$l -> $(readlink "$l")"; done
 grep -E "hdmi_ms" /proc/asound/cards | sed 's/^ *//'
-systemctl list-units --plain --no-legend 'hdmi-video@*' 'hdmi-audio@*' | awk '{print $1, $3, $4}'
+systemctl list-units --plain --no-legend 'hdmi-video@*' 'hdmi-audio@*' 'hdmi-control*' | awk '{print $1, $3, $4}'
 echo "20_install done"

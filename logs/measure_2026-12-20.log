@@ -39,3 +39,79 @@ hdmi-audio@ms3.service     5.6 % of one core
 hdmi-video@ms1.service     2.8 % of one core
 hdmi-video@ms3.service     3.2 % of one core
 load: 0.68 0.66 0.34, temperature: 45 C
+
+##### 2026-12-20, ms1 moved to its own USB 2.0 port (controller fe380000), ms3 on the hub: both 1920x1080 @30
+clock: board - pc = +1.6 ms (HTTP round trip 3.4 ms)
+ms1: 29.99 fps, 53.7 Mbit/s, frame 224 kB (min 207, max 247), first frame after 14 ms, box-to-client delay median 5 ms, p95 6 ms, max 10 ms (1200 frames)
+ms1-audio: 192.0 kB/s = 1.54 Mbit/s, 1.000 x real time, first bytes after 4 ms
+ms3: 29.95 fps, 67.0 Mbit/s, frame 279 kB (min 269, max 287), first frame after 25 ms, box-to-client delay median 6 ms, p95 7 ms, max 8 ms (1198 frames)
+ms3-audio: 192.2 kB/s = 1.54 Mbit/s, 1.001 x real time, first bytes after 3 ms
+### CPU on the box during that run (20 s window)
+hdmi-audio@ms1.service     9.2 % of one core
+hdmi-audio@ms3.service     7.0 % of one core
+hdmi-video@ms1.service    12.8 % of one core
+hdmi-video@ms3.service    17.7 % of one core
+load: 0.45 0.41 0.24, temperature: 46 C
+
+##### 2026-12-20: asked for 1920x1080 @50 on both (each stick on its own USB bus)
+ms1 asked 1920x1080@50: Using resolution: 1920x1080;Using HW FPS: 50 -> 60 (coerced);
+ms3 asked 1920x1080@50: Using resolution: 1920x1080;Using HW FPS: 50 -> 60 (coerced);
+kernel USB errors after the restart: 0
+clock: board - pc = +1.7 ms (HTTP round trip 4.1 ms)
+ms1: 30.02 fps, 22.6 Mbit/s, frame 94 kB (min 77, max 111), first frame after 16 ms, box-to-client delay median 4 ms, p95 8 ms, max 12 ms (601 frames)
+ms3: 29.95 fps, 67.8 Mbit/s, frame 283 kB (min 275, max 291), first frame after 19 ms, box-to-client delay median 7 ms, p95 10 ms, max 12 ms (599 frames)
+
+##### 2026-12-20: 1280x720 @50 on both
+ms1 asked 1280x720@50: Using resolution: 1280x720;Using HW FPS: 50;
+ms3 asked 1280x720@50: Using resolution: 1280x720;Using HW FPS: 50;
+kernel USB errors after the restart: 0
+clock: board - pc = +1.8 ms (HTTP round trip 4.0 ms)
+ms1: 49.97 fps, 20.4 Mbit/s, frame 51 kB (min 35, max 66), first frame after 10 ms, box-to-client delay median 3 ms, p95 3 ms, max 4 ms (1000 frames)
+ms3: 49.64 fps, 62.0 Mbit/s, frame 156 kB (min 150, max 185), first frame after 17 ms, box-to-client delay median 5 ms, p95 8 ms, max 9 ms (993 frames)
+##### 2026-12-20: 1280x720 @60 on both
+ms1 asked 1280x720@60: Using resolution: 1280x720;Using HW FPS: 60;
+ms3 asked 1280x720@60: Using resolution: 1280x720;Using HW FPS: 60;
+kernel USB errors after the restart: 0
+clock: board - pc = +1.3 ms (HTTP round trip 2.9 ms)
+ms1: 60.01 fps, 37.3 Mbit/s, frame 77 kB (min 49, max 98), first frame after 8 ms, box-to-client delay median 3 ms, p95 4 ms, max 5 ms (901 frames)
+ms3: 59.45 fps, 74.2 Mbit/s, frame 156 kB (min 154, max 158), first frame after 13 ms, box-to-client delay median 4 ms, p95 6 ms, max 9 ms (892 frames)
+
+##### 2026-12-20: 1920x1080 @60 read straight from the devices (v4l2-ctl on the box)
+ms1 driver reports: Frames per second: 60.000 (60/1),  Width/Height : 1920/1080; Pixel Format : 'MJPG' (Motion-JPEG);
+ms1 direct read: 300 frames in 5.14 s = 58.4 fps, 38.3 Mbit/s, mean frame 82 kB
+   frames found 301, identical to the previous frame: 0
+ms3 driver reports: Frames per second: 60.000 (60/1),  Width/Height : 1920/1080; Pixel Format : 'MJPG' (Motion-JPEG);
+ms3 direct read: 300 frames in 5.14 s = 58.4 fps, 65.6 Mbit/s, mean frame 140 kB
+   frames found 301, identical to the previous frame: 0
+##### 2026-12-20: 1920x1080 @60 through the stream services
+ms1 asked 1920x1080@60: Using resolution: 1920x1080;Using HW FPS: 60;
+ms3 asked 1920x1080@60: Using resolution: 1920x1080;Using HW FPS: 60;
+kernel USB errors after the restart: 0
+clock: board - pc = +1.7 ms (HTTP round trip 4.1 ms)
+ms1: 30.03 fps, 26.2 Mbit/s, frame 109 kB (min 87, max 131), first frame after 13 ms, box-to-client delay median 3 ms, p95 5 ms, max 6 ms (601 frames)
+ms3: 29.97 fps, 67.9 Mbit/s, frame 283 kB (min 273, max 288), first frame after 18 ms, box-to-client delay median 6 ms, p95 11 ms, max 14 ms (600 frames)
+
+##### 2026-12-20: back to 1920x1080 @30
+ms1 asked 1920x1080@30: Using resolution: 1920x1080;Using HW FPS: 30;
+ms3 asked 1920x1080@30: Using resolution: 1920x1080;Using HW FPS: 30;
+kernel USB errors after the restart: 0
+clock: board - pc = +1.3 ms (HTTP round trip 3.0 ms)
+ms1: 30.00 fps, 25.7 Mbit/s, frame 107 kB (min 75, max 118), first frame after 20 ms, box-to-client delay median 3 ms, p95 4 ms, max 7 ms (301 frames)
+ms3: 29.90 fps, 76.4 Mbit/s, frame 319 kB (min 282, max 349), first frame after 25 ms, box-to-client delay median 6 ms, p95 7 ms, max 8 ms (299 frames)
+
+##### 2026-12-20: what the modes of ms1 really deliver (buffer sizes from the uStreamer debug log, 7 s per mode)
+  1920x1080 @60: buffers 415 in about 6 s, real frames 208 (35 fps, mean 119 kB), empty buffers of a few bytes 207
+  1920x1080 @30: buffers 208 in about 6 s, real frames 208 (35 fps, mean 112 kB), empty buffers of a few bytes 0
+  1280x720 @60: buffers 416 in about 6 s, real frames 416 (69 fps, mean 61 kB), empty buffers of a few bytes 0
+  1280x720 @50: buffers 348 in about 6 s, real frames 348 (58 fps, mean 62 kB), empty buffers of a few bytes 0
+  (the capture time per mode was about 6.9 s, so the real rates are 30, 30, 60 and 50 fps; the fps printed above use 6 s)
+
+##### 2026-12-20: mode switching through the control page API (port 8080)
+ms3 -> 1080p25: picture back after 0.4 s; set 1080p25 1920x1080@25; stick delivers 1920x1080 25 fps
+ms3 -> 720p50: picture back after 0.4 s; set 720p50 1280x720@50; stick delivers 1280x720 49 fps
+ms3 -> 720p60: picture back after 0.4 s; set 720p60 1280x720@60; stick delivers 1280x720 60 fps
+ms3 -> 1080p30: picture back after 0.4 s; set 1080p30 1920x1080@30; stick delivers 1920x1080 30 fps
+ms1 -> 1080p25: picture back after 0.4 s; set 1080p25 1920x1080@25; stick delivers 1920x1080 25 fps
+ms1 -> 720p50: picture back after 0.4 s; set 720p50 1280x720@50; stick delivers 1280x720 50 fps
+ms1 -> 720p60: picture back after 0.4 s; set 720p60 1280x720@60; stick delivers 1280x720 60 fps
+ms1 -> 1080p30: picture back after 0.4 s; set 1080p30 1920x1080@30; stick delivers 1920x1080 30 fps

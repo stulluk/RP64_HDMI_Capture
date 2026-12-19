@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Control page of the HDMI capture box: watch a stream and switch its video mode.
+
+uStreamer cannot change resolution or frame rate while it runs. This small server offers
+one page per capture stick with the live picture and a button for each allowed mode. A
+button writes the mode into the stick's settings file and restarts its video service; the
+stream is interrupted for one or two seconds, the audio stream is not touched.
+
+Pages and API (port 8080 by default):
+  /                      list of the sticks
+  /msN                   page of one stick: live picture, state, mode buttons
+  GET  /api/state?stick=msN   JSON: configured mode, uStreamer state, audio level
+  POST /api/mode         JSON {"stick": "msN", "mode": "720p60"}; needs the header
+                         "X-Requested-With: hdmi-control" (a web page of another site
+                         cannot send it, so it cannot switch modes behind your back)
+
+Only the modes in MODES can be set. Only the Python standard library is used.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import tempfile
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+CONF_DIR = "/etc/rp64-hdmi-capture"
+STICKS = ("ms1", "ms2", "ms3")
+# The modes of the MS2109 that deliver what they promise (see the README: its 1080p60 mode
+# sends 30 real frames per second, and there is no 1080p50).
+MODES = {
+  "1080p30": ("1920x1080", 30),
+  "1080p25": ("1920x1080", 25),
+  "720p50": ("1280x720", 50),
+  "720p60": ("1280x720", 60),
+}
+
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HDMI capture __STICK__</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: #f6f7f9; color: #1c2430; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  nav a { margin-right: 12px; color: #1d5fbf; text-decoration: none; }
+  nav a.here { font-weight: 600; color: #1c2430; }
+  .video { background: #000; border-radius: 8px; overflow: hidden; margin: 12px 0; aspect-ratio: 16 / 9; }
+  .video img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  button { font: inherit; padding: 9px 16px; border: 1px solid #b9c2cf; border-radius: 8px;
+           background: #fff; cursor: pointer; }
+  button:hover { border-color: #1d5fbf; }
+  button.active { background: #1d5fbf; border-color: #1d5fbf; color: #fff; }
+  button:disabled { opacity: .5; cursor: wait; }
+  table { border-collapse: collapse; margin: 6px 0; }
+  td { padding: 2px 14px 2px 0; }
+  td.k { color: #5b6675; }
+  .bad { color: #b3261e; font-weight: 600; }
+  .note { color: #5b6675; font-size: 13px; }
+  audio { height: 34px; }
+</style>
+</head>
+<body>
+<main>
+  <nav id="nav"></nav>
+  <h1>HDMI capture __STICK__</h1>
+  <div class="video"><img id="video" alt="live picture of __STICK__"></div>
+  <div class="row" id="buttons"></div>
+  <table>
+    <tr><td class="k">Mode set</td><td id="mode">...</td></tr>
+    <tr><td class="k">Stick delivers</td><td id="delivers">...</td></tr>
+    <tr><td class="k">Audio level, last second</td><td id="audio">...</td></tr>
+    <tr><td class="k">Stream clients</td><td id="clients">...</td></tr>
+  </table>
+  <div class="row"><audio id="sound" controls preload="none"></audio>
+    <span class="note">sound of this stick (press play)</span></div>
+  <p class="note">A mode button restarts the video stream of this stick: every reader of
+  the stream is cut off for one or two seconds and then gets the new resolution. The
+  setting stays after a reboot. 1080p goes up to 30 fps; 50 and 60 fps exist at 720p only.</p>
+</main>
+<script>
+const STICK = "__STICK__";
+const N = STICK.slice(-1);
+const HOST = location.hostname;
+const VIDEO = "http://" + HOST + ":808" + N;
+const AUDIO = "http://" + HOST + ":809" + N;
+const MODES = __MODES__;
+const STICKS = __STICKS__;
+const img = document.getElementById("video");
+let busy = false;
+
+document.getElementById("nav").innerHTML = STICKS.map(
+  s => '<a href="/' + s + '"' + (s === STICK ? ' class="here"' : '') + '>' + s + '</a>').join("");
+document.getElementById("sound").src = AUDIO + "/audio.wav";
+
+function loadVideo() { img.src = VIDEO + "/stream?t=" + Date.now(); }
+img.addEventListener("error", () => setTimeout(loadVideo, 1500));
+
+const buttons = document.getElementById("buttons");
+for (const mode of MODES) {
+  const b = document.createElement("button");
+  b.textContent = mode;
+  b.dataset.mode = mode;
+  b.addEventListener("click", () => setMode(mode));
+  buttons.appendChild(b);
+}
+
+async function setMode(mode) {
+  if (busy) return;
+  busy = true;
+  for (const b of buttons.children) b.disabled = true;
+  document.getElementById("mode").textContent = "switching to " + mode + " ...";
+  try {
+    const reply = await fetch("/api/mode", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Requested-With": "hdmi-control"},
+      body: JSON.stringify({stick: STICK, mode: mode}),
+    });
+    const data = await reply.json();
+    if (!reply.ok) alert(data.error || "mode change failed");
+  } catch (e) {
+    alert("mode change failed: " + e);
+  }
+  setTimeout(() => { loadVideo(); busy = false; for (const b of buttons.children) b.disabled = false; }, 2500);
+}
+
+async function refresh() {
+  try {
+    const data = await (await fetch("/api/state?stick=" + STICK)).json();
+    for (const b of buttons.children) b.classList.toggle("active", b.dataset.mode === data.mode);
+    if (!busy) document.getElementById("mode").textContent =
+      (data.mode || "other") + " (" + data.resolution + " at " + data.fps + " fps)";
+    const d = document.getElementById("delivers");
+    if (!data.plugged) { d.textContent = "stick not plugged in"; d.className = "bad"; }
+    else if (!data.video || !data.video.online) { d.textContent = "no picture from the stick"; d.className = "bad"; }
+    else { d.textContent = data.video.width + "x" + data.video.height + ", " + data.video.captured_fps + " fps"; d.className = ""; }
+    document.getElementById("clients").textContent = data.video ? data.video.clients : "-";
+    const a = data.audio;
+    document.getElementById("audio").textContent =
+      !a ? "-" : (a.peak_dbfs_last_second === null ? "silence" : a.peak_dbfs_last_second + " dBFS");
+  } catch (e) { /* the box may be restarting a service */ }
+}
+loadVideo();
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
+"""
+
+INDEX = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>HDMI capture box</title>
+<style>body { font: 16px/1.6 system-ui, sans-serif; margin: 32px; color: #1c2430; }
+a { color: #1d5fbf; } li { margin: 4px 0; } .off { color: #8a94a3; }</style></head>
+<body><h1>HDMI capture box</h1><ul>__ITEMS__</ul>
+<p>Streams per stick msN: video port 808N (/stream, /snapshot, /state), audio port 809N
+(/audio.wav, /state).</p></body></html>
+"""
+
+
+def read_settings(stick: str) -> dict[str, str]:
+  """Return the KEY=value pairs of a stick's settings file."""
+  settings: dict[str, str] = {}
+  with open(os.path.join(CONF_DIR, f"{stick}.env"), encoding="utf-8") as handle:
+    for line in handle:
+      match = re.fullmatch(r"([A-Z_]+)=(.*)", line.strip())
+      if match:
+        settings[match.group(1)] = match.group(2)
+  return settings
+
+
+def write_mode(stick: str, resolution: str, fps: int) -> None:
+  """Replace RESOLUTION and FPS in the settings file, keeping every other line."""
+  path = os.path.join(CONF_DIR, f"{stick}.env")
+  with open(path, encoding="utf-8") as handle:
+    lines = handle.read().splitlines()
+  out = []
+  for line in lines:
+    if line.startswith("RESOLUTION="):
+      line = f"RESOLUTION={resolution}"
+    elif line.startswith("FPS="):
+      line = f"FPS={fps}"
+    out.append(line)
+  fd, tmp = tempfile.mkstemp(dir=CONF_DIR, prefix=f".{stick}.")
+  with os.fdopen(fd, "w", encoding="utf-8") as handle:
+    handle.write("\n".join(out) + "\n")
+  os.chmod(tmp, 0o644)
+  os.replace(tmp, path)
+
+
+def fetch_json(url: str) -> dict | None:
+  """GET a local JSON document; None when the service does not answer."""
+  try:
+    with urllib.request.urlopen(url, timeout=1.5) as reply:
+      return json.load(reply)
+  except (OSError, ValueError):
+    return None
+
+
+def stick_state(stick: str) -> dict[str, object]:
+  """Collect the configured mode and the live state of one stick."""
+  settings = read_settings(stick)
+  resolution = settings.get("RESOLUTION", "?")
+  fps = int(settings.get("FPS", "0") or 0)
+  mode = next((name for name, value in MODES.items() if value == (resolution, fps)), None)
+  state: dict[str, object] = {
+    "stick": stick,
+    "plugged": os.path.exists(f"/dev/hdmi-{stick}"),
+    "mode": mode,
+    "resolution": resolution,
+    "fps": fps,
+    "video": None,
+    "audio": None,
+  }
+  video = fetch_json(f"http://127.0.0.1:{settings.get('VIDEO_PORT', '0')}/state")
+  if video and video.get("ok"):
+    source = video["result"]["source"]
+    state["video"] = {
+      "online": source["online"],
+      "width": source["resolution"]["width"],
+      "height": source["resolution"]["height"],
+      "captured_fps": source["captured_fps"],
+      "clients": video["result"]["stream"]["clients"],
+    }
+  audio = fetch_json(f"http://127.0.0.1:{settings.get('AUDIO_PORT', '0')}/state")
+  if audio:
+    state["audio"] = {
+      "peak_dbfs_last_second": audio.get("peak_dbfs_last_second"),
+      "clients": audio.get("clients"),
+    }
+  return state
+
+
+class Handler(BaseHTTPRequestHandler):
+  """HTTP handler of the control page."""
+
+  server_version = "hdmi-control/1"
+
+  def log_message(self, fmt: str, *args: object) -> None:
+    """Log only mode changes (done in do_POST), not every state poll."""
+
+  def _send(self, code: int, body: bytes, content_type: str) -> None:
+    """Send one complete response."""
+    self.send_response(code)
+    self.send_header("Content-Type", content_type)
+    self.send_header("Content-Length", str(len(body)))
+    self.send_header("Cache-Control", "no-store")
+    self.end_headers()
+    self.wfile.write(body)
+
+  def _json(self, code: int, data: object) -> None:
+    """Send a JSON response."""
+    self._send(code, json.dumps(data).encode(), "application/json")
+
+  def do_GET(self) -> None:  # noqa: N802 (name given by http.server)
+    """Serve the index, a stick page or the state API."""
+    url = urlparse(self.path)
+    name = url.path.strip("/")
+    if url.path == "/":
+      items = "".join(
+        f'<li><a href="/{s}">{s}</a></li>' if os.path.exists(f"/dev/hdmi-{s}")
+        else f'<li class="off">{s} (not plugged in)</li>'
+        for s in STICKS
+      )
+      self._send(200, INDEX.replace("__ITEMS__", items).encode(), "text/html; charset=utf-8")
+    elif name in STICKS:
+      page = (
+        PAGE.replace("__STICK__", name)
+        .replace("__MODES__", json.dumps(list(MODES)))
+        .replace("__STICKS__", json.dumps(list(STICKS)))
+      )
+      self._send(200, page.encode(), "text/html; charset=utf-8")
+    elif url.path == "/api/state":
+      stick = parse_qs(url.query).get("stick", [""])[0]
+      if stick not in STICKS:
+        self._json(400, {"error": "unknown stick"})
+      else:
+        self._json(200, stick_state(stick))
+    else:
+      self._json(404, {"error": "not found"})
+
+  def do_POST(self) -> None:  # noqa: N802 (name given by http.server)
+    """Change the mode of one stick."""
+    if urlparse(self.path).path != "/api/mode":
+      self._json(404, {"error": "not found"})
+      return
+    if self.headers.get("X-Requested-With") != "hdmi-control":
+      self._json(403, {"error": "header X-Requested-With: hdmi-control is required"})
+      return
+    try:
+      length = int(self.headers.get("Content-Length", "0"))
+      data = json.loads(self.rfile.read(min(length, 4096)) or b"{}")
+      stick, mode = data.get("stick"), data.get("mode")
+    except (ValueError, AttributeError):
+      self._json(400, {"error": "body must be JSON with stick and mode"})
+      return
+    if stick not in STICKS or mode not in MODES:
+      self._json(400, {"error": f"stick must be one of {list(STICKS)}, mode one of {list(MODES)}"})
+      return
+    resolution, fps = MODES[mode]
+    write_mode(stick, resolution, fps)
+    result = subprocess.run(
+      ["systemctl", "try-restart", f"hdmi-video@{stick}.service"],
+      capture_output=True, text=True, timeout=20, check=False,
+    )
+    print(f"mode of {stick} set to {mode} by {self.client_address[0]}, "
+          f"restart exit {result.returncode}", flush=True)
+    if result.returncode != 0:
+      self._json(500, {"error": "settings written, but the restart failed: " + result.stderr.strip()})
+      return
+    self._json(200, {"stick": stick, "mode": mode, "resolution": resolution, "fps": fps})
+
+
+def main() -> None:
+  """Parse the arguments and serve forever."""
+  parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+  parser.add_argument("--host", default="0.0.0.0")
+  parser.add_argument("--port", type=int, default=8080)
+  args = parser.parse_args()
+  server = ThreadingHTTPServer((args.host, args.port), Handler)
+  print(f"hdmi control page on http://{args.host}:{args.port}/", flush=True)
+  server.serve_forever()
+
+
+if __name__ == "__main__":
+  main()

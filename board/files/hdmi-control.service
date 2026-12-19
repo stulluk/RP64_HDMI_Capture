@@ -1,0 +1,20 @@
+[Unit]
+Description=HDMI capture control page (watch a stream, switch its video mode)
+Documentation=file:/usr/local/lib/rp64-hdmi-capture/README
+After=network.target
+
+[Service]
+Type=simple
+# Runs as root because it restarts hdmi-video@msN.service; it can write only the
+# settings directory and accepts only the four modes built into the server.
+ExecStart=/usr/bin/python3 /usr/local/lib/rp64-hdmi-capture/hdmi_control_httpd.py --host 0.0.0.0 --port 8080
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/rp64-hdmi-capture
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
