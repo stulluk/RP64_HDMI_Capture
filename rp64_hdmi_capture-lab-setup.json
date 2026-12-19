@@ -1,0 +1,44 @@
+{
+  "project": "RP64_HDMI_Capture",
+  "updated": "2026-12-20",
+  "board": {
+    "model": "Pine64 RockPro64 v2.1 (RK3399, 2 GB), DietPi / Debian 13, kernel 6.18.60",
+    "ssh_alias": "rp64",
+    "ip": "192.168.1.36",
+    "power_relay": "tasmota-12",
+    "also": "cold standby of khadas, see /media/KINGDATA/DREJO-PROJECTS/ROCKPRO64",
+    "boot_medium_seen": "eMMC only (no SD card, no USB stick plugged in on 2026-12-20)"
+  },
+  "usb_hub": {
+    "model": "VIA Labs USB 3.0 hub (2109:0817 / 2109:2817) with AX88179 Gigabit NIC (eth1, down, unused)",
+    "board_port": "Type-C (controller usb@fe800000)",
+    "note": "both capture sticks are on its USB 2.0 side and share one 480 Mbit bus",
+    "free_board_ports": "USB 3.0 Type-A and both USB 2.0 Type-A ports (separate buses)"
+  },
+  "capture_sticks": {
+    "ms1": {
+      "usb_id": "534d:2101",
+      "hub_port": 4,
+      "video_port": 8081,
+      "audio_port": 8091,
+      "source": "V10 satellite receiver",
+      "source_relay": "tasmota-3"
+    },
+    "ms2": {
+      "usb_id": "534d:2102",
+      "video_port": 8082,
+      "audio_port": 8092,
+      "source": "not plugged in"
+    },
+    "ms3": {
+      "usb_id": "534d:2103",
+      "hub_port": 1,
+      "video_port": 8083,
+      "audio_port": 8093,
+      "source": "Turbo4K satellite receiver (192.168.1.230)",
+      "source_relay": "tasmota-7"
+    }
+  },
+  "stream_settings": "1920x1080 at 25 fps; /etc/rp64-hdmi-capture/msN.env on the board",
+  "sources_checked_by": "another lab session on 2026-12-20 (source and relay of each stick)"
+}

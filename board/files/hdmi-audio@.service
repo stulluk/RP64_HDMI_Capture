@@ -1,0 +1,17 @@
+[Unit]
+Description=HDMI capture audio stream %i (WAV over HTTP)
+Documentation=file:/usr/local/lib/rp64-hdmi-capture/README
+# Started by udev when /dev/hdmi-%i-audio appears, stopped when the stick is removed.
+BindsTo=dev-hdmi\x2d%i\x2daudio.device
+After=dev-hdmi\x2d%i\x2daudio.device network.target
+
+[Service]
+Type=simple
+User=hdmicap
+SupplementaryGroups=audio
+EnvironmentFile=/etc/rp64-hdmi-capture/%i.env
+ExecStart=/usr/bin/python3 /usr/local/lib/rp64-hdmi-capture/hdmi_audio_httpd.py \
+  --name %i --pcm /dev/hdmi-%i-audio --host 0.0.0.0 --port ${AUDIO_PORT}
+Restart=always
+RestartSec=2
+Nice=-5

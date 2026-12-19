@@ -1,0 +1,41 @@
+##### 2026-12-20 both streams 1920x1080 @25, video + audio at the same time, 30 s
+clock: board - pc = +62.9 ms (ssh round trip 118 ms)
+ms1: 25.00 fps, 46.2 Mbit/s, frame 231 kB (min 208, max 254), first frame after 23 ms, box-to-client delay median 61 ms, p95 68 ms, max 72 ms (751 frames)
+ms1-audio: 192.0 kB/s = 1.54 Mbit/s, 1.000 x real time, first bytes after 8 ms
+ms3: 24.77 fps, 62.8 Mbit/s, frame 317 kB (min 280, max 357), first frame after 27 ms, box-to-client delay median 63 ms, p95 64 ms, max 68 ms (743 frames)
+ms3-audio: 192.0 kB/s = 1.54 Mbit/s, 1.000 x real time, first bytes after 7 ms
+##### ms1 alone
+clock: board - pc = +56.5 ms (ssh round trip 107 ms)
+ms1: 25.03 fps, 48.0 Mbit/s, frame 240 kB (min 216, max 299), first frame after 10 ms, box-to-client delay median 55 ms, p95 61 ms, max 62 ms (376 frames)
+##### ms3 alone
+clock: board - pc = +65.3 ms (ssh round trip 124 ms)
+ms3: 24.86 fps, 54.0 Mbit/s, frame 271 kB (min 264, max 285), first frame after 12 ms, box-to-client delay median 65 ms, p95 66 ms, max 66 ms (373 frames)
+##### board during a 20 s run with all four streams read
+%Cpu(s):  3.1 us, 14.0 sy,  0.0 ni, 76.6 id,  0.0 wa,  2.9 hi,  3.4 si,  0.0 st 
+   2246 hdmicap   15  -5   31708  20644   9108 S  12.3   1.0   0:15.94 python3
+   2244 hdmicap   15  -5   31708  20640   9108 S  11.7   1.0   0:17.41 python3
+   2247 hdmicap   15  -5    4680   2752   2532 S   1.5   0.1   0:01.85 arecord
+   2248 hdmicap   15  -5    4680   2736   2520 S   1.2   0.1   0:01.77 arecord
+dmesg bandwidth/URB errors since services at 25 fps: 0
+45625
+eth0 tx errors/dropped: 0 0
+
+##### 2026-12-20, second run: clock offset from the box's /state (HTTP), lighter audio server
+### both streams, video + audio read by one client each, 30 s
+clock: board - pc = +6.5 ms (HTTP round trip 3.2 ms)
+ms1: 25.01 fps, 36.7 Mbit/s, frame 183 kB (min 71, max 273), first frame after 8 ms, box-to-client delay median 4 ms, p95 6 ms, max 9 ms (751 frames)
+ms1-audio: 192.0 kB/s = 1.54 Mbit/s, 1.000 x real time, first bytes after 4 ms
+ms3: 24.80 fps, 55.5 Mbit/s, frame 280 kB (min 251, max 308), first frame after 27 ms, box-to-client delay median 6 ms, p95 8 ms, max 8 ms (744 frames)
+ms3-audio: 192.2 kB/s = 1.54 Mbit/s, 1.001 x real time, first bytes after 4 ms
+### CPU on the box during that run (20 s window)
+hdmi-audio@ms1.service     9.1 % of one core
+hdmi-audio@ms3.service     9.0 % of one core
+hdmi-video@ms1.service     7.9 % of one core
+hdmi-video@ms3.service    14.4 % of one core
+load: 0.82 0.68 0.33, temperature: 45 C
+### CPU on the box with no client connected (20 s window)
+hdmi-audio@ms1.service     5.5 % of one core
+hdmi-audio@ms3.service     5.6 % of one core
+hdmi-video@ms1.service     2.8 % of one core
+hdmi-video@ms3.service     3.2 % of one core
+load: 0.68 0.66 0.34, temperature: 45 C
