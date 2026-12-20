@@ -27,9 +27,14 @@ Per stick, video port `808N`, audio port `809N`:
 - `/stream` MJPEG (multipart); resolution and frame rate are the mode set for the stick
   (on 2026-12-20: ms1 720p60, ms3 1080p30, ms4 1080p50)
 - `/snapshot` one JPEG, the current frame (answers in about 10 ms)
-- `/state` JSON (video: online, resolution, fps, clients; audio: clients, level of the last
-  second, seconds captured)
+- `/state` JSON (video: online, resolution, fps, clients; audio: clients, capturing or
+  not, seconds captured)
 - `/audio.wav` endless WAV, PCM s16le, 48000 Hz, stereo, 1.54 Mbit/s
+- `/level` (audio port) JSON: captures one second and returns its peak level
+
+Audio is captured on demand: the box reads the sound of a stick only while at least one
+client reads `/audio.wav` or `/level`, and stops 3 s after the last one has left. The first
+bytes come a few milliseconds after the request.
 
 There is no login: everybody on the LAN can read the streams and switch the modes.
 
@@ -106,8 +111,20 @@ ffmpeg -f mpjpeg -i http://192.168.1.36:8083/stream -frames:v 1 picture.jpg
 curl -s --max-time 5 -o sound.wav http://192.168.1.36:8093/audio.wav
 ```
 
-Is there sound? Read `peak_dbfs_last_second` in `http://192.168.1.36:8093/state`
-(no download needed; `null` or below about -60 means silence).
+Is there sound? Ask for the level; the box captures one second and answers after about
+one second (`peak_dbfs` is `null` or below about -60 for silence):
+
+```bash
+curl -s http://192.168.1.36:8093/level
+```
+
+```bash
+tools/hdmi_client.sh level ms3
+```
+
+`peak_dbfs_last_second` in `/state` is filled only while somebody is reading the stream;
+without a reader it is `null` and `capturing` is `false`. (Until 2026-12-20 the box captured
+all the time and `/state` always had the level.)
 
 Notes for scripts that used the sticks on amdpc before (`/dev/hdmi-msN`):
 
@@ -138,8 +155,10 @@ HDMI source -> capture stick -> USB port or hub -> rp64
   stop when it is removed. Nothing has to be enabled.
 - Video: µStreamer 5.4 (Debian package) with `--encoder=HW`: the MJPEG frames of the stick
   are passed through, not re-encoded.
-- Audio: `board/files/hdmi_audio_httpd.py` runs one `arecord` per stick and copies the
-  samples to every HTTP client. The MS2109 announces "96000 Hz mono"; the data is 48000 Hz
+- Audio: `board/files/hdmi_audio_httpd.py` runs one `arecord` per stick, only while a
+  client reads, and copies the samples to every HTTP client. On the control page the
+  player's pause closes the connection, so pausing stops the capture too. A client that
+  stops reading without closing is cut off after about 2 s. The MS2109 announces "96000 Hz mono"; the data is 48000 Hz
   stereo, interleaved, and the stereo pairs start at the second sample. The server reads
   the stream as announced, drops the first sample and serves it as 48000 Hz stereo.
 - Settings per stick: `/etc/rp64-hdmi-capture/msN.env` on the box (ports, resolution,
@@ -276,8 +295,12 @@ What it offers depends on the USB port:
   video stream starts. On any other speed the node is named `/dev/hdmi-ms4-yuv-only`, no
   video stream is started, and the control page says that the stick is on a USB 3 port and
   has to be moved. The audio stream runs in both cases. The USB 2.0 case was tested on the
-  board; the USB 3 case was tested only with a placeholder link for the control page, the
-  stick itself was not moved to a USB 3 port of the board.
+  board; the USB 3 case was tested only with a placeholder link for the control page.
+- **A USB 3 port does not always mean USB 3 speed.** On 2026-12-20 Sertac moved ms4 to the
+  USB 3.0 Type-A port of the board: it came up as a high-speed (480 Mbit/s) device there,
+  delivered MJPEG and streamed as `/dev/hdmi-ms4`, like on a USB 2.0 port. Why the link
+  did not become SuperSpeed was not found (the same stick was SuperSpeed on amdpc). So the
+  `yuv-only` case has still not been seen with the real stick on this board.
 - **Its frame rates are real.** Checked with a 25 frames per second source: at 1080p50 every
   picture arrives exactly twice, at 1080p30 five new pictures are followed by one repeat,
   at 720p60 the repeats follow a 2-3 pattern. No empty frames. So ms4 gives a true 1080p50,
@@ -298,6 +321,27 @@ What it offers depends on the USB port:
   reboot of the board all three sticks stream again by themselves (control page back 24 s
   after the reboot command).
 - CPU of the box with no client: video 3-5 %, audio 7 % of one core per stick.
+
+### Audio on demand (2026-12-20)
+
+Capturing audio all the time cost 6-7 % of one core per stick with nobody listening: the
+Python server was woken 50 times per second (20 ms periods from `arecord`) on a Cortex-A53
+core that runs slowly at low load. Since then `arecord` runs only while a client reads.
+
+| State | CPU of the audio server, per stick | `arecord` |
+|---|---|---|
+| No listener | 0.0 % of one core (measured over 20 s) | not running |
+| One listener | 5.6-6.3 % of one core | running, plus 0.8 % |
+
+- A client that reads for 12 s and closes: first byte after 5 ms, 48000 Hz stereo with
+  sound, capture off again 3 s after the close.
+- A client that connects and then stops reading (what a paused player does): cut off by
+  the box after a few seconds, capture off.
+- `/level` answers after about one second (ms4 -6.6 dBFS, ms3 -9.1 dBFS in the test).
+- Not tested in a browser: pressing play and pause on the control page with a real click.
+  The automated browser could not click the player, and Chrome refuses to start sound from
+  a script. The page logic (pause closes the connection) is covered only by the two client
+  tests above.
 
 Not measured for ms4: picture quality against the MS2109 at the same source (it compresses
 more: 35 Mbit/s at 1080p30, the MS2109 54-67), a 4K source at its input, and the delay

@@ -86,7 +86,7 @@ PAGE = """<!doctype html>
     <tr><td class="k">Stream clients</td><td id="clients">...</td></tr>
   </table>
   <div class="row"><audio id="sound" controls preload="none"></audio>
-    <span class="note">sound of this stick (press play)</span></div>
+    <span class="note">sound of this stick; the box captures audio only while somebody listens</span></div>
   <p class="note">A mode button restarts the video stream of this stick: every reader of
   the stream is cut off for one or two seconds and then gets the new resolution. The
   setting stays after a reboot. __LIMITS__</p>
@@ -104,7 +104,14 @@ let busy = false;
 
 document.getElementById("nav").innerHTML = STICKS.map(
   s => '<a href="/' + s + '"' + (s === STICK ? ' class="here"' : '') + '>' + s + '</a>').join("");
-document.getElementById("sound").src = AUDIO + "/audio.wav";
+// The box captures audio only while somebody listens. Pause must therefore close the
+// connection (a paused player would keep it open): the player is re-armed with a fresh
+// address, and the next play starts a new live stream.
+const sound = document.getElementById("sound");
+function armSound() { sound.src = AUDIO + "/audio.wav?t=" + Date.now(); sound.load(); }
+sound.addEventListener("pause", armSound);
+sound.addEventListener("ended", armSound);
+armSound();
 
 function loadVideo() { img.src = VIDEO + "/stream?t=" + Date.now(); }
 img.addEventListener("error", () => setTimeout(loadVideo, 1500));
@@ -151,7 +158,8 @@ async function refresh() {
     document.getElementById("clients").textContent = data.video ? data.video.clients : "-";
     const a = data.audio;
     document.getElementById("audio").textContent =
-      !a ? "-" : (a.peak_dbfs_last_second === null ? "silence" : a.peak_dbfs_last_second + " dBFS");
+      !a ? "-" : (!a.capturing ? "not captured (nobody is listening; press play)"
+        : (a.peak_dbfs_last_second === null ? "silence" : a.peak_dbfs_last_second + " dBFS"));
   } catch (e) { /* the box may be restarting a service */ }
 }
 loadVideo();
@@ -257,6 +265,7 @@ def stick_state(stick: str) -> dict[str, object]:
   audio = fetch_json(f"http://127.0.0.1:{settings.get('AUDIO_PORT', '0')}/state")
   if audio:
     state["audio"] = {
+      "capturing": audio.get("capturing"),
       "peak_dbfs_last_second": audio.get("peak_dbfs_last_second"),
       "clients": audio.get("clients"),
     }

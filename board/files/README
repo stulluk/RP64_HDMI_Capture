@@ -4,7 +4,8 @@ Source and documentation: the "RP64_HDMI_Capture" repository on amdpc
 
 Per stick msN (N = 1..4; ms1-ms3 are MS2109 sticks, ms4 is the MS2130 stick):
   video  http://<board>:808N/stream    MJPEG (also /snapshot, /state)
-  audio  http://<board>:809N/audio.wav WAV, s16le 48000 Hz stereo (also /state)
+  audio  http://<board>:809N/audio.wav WAV, s16le 48000 Hz stereo (also /level, /state);
+         captured only while a client reads
 Control page with mode buttons: http://<board>:8080/msN (hdmi-control.service)
 Settings: /etc/rp64-hdmi-capture/msN.env
 Services: hdmi-video@msN.service, hdmi-audio@msN.service (started by udev)

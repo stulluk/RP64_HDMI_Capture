@@ -6,6 +6,7 @@
 #   hdmi_client.sh snapshot <ms1..ms4> <out.jpg>
 #   hdmi_client.sh record   <ms1..ms4> <seconds> <out.mkv>   (MJPEG and PCM, no re-encode)
 #   hdmi_client.sh state    <ms1..ms4>
+#   hdmi_client.sh level    <ms1..ms4>   (captures one second of audio, prints its peak level)
 #   hdmi_client.sh mode     <ms1..ms4> [mode]   (no mode: show it and the allowed modes)
 #   hdmi_client.sh urls     <ms1..ms4>
 # Modes: 1080p30 1080p25 720p50 720p60; ms4 also 1080p50.
@@ -47,6 +48,10 @@ case "$CMD" in
     curl -fsS --max-time 5 "$VIDEO/state"
     echo
     curl -fsS --max-time 5 "$AUDIO/state"
+    echo
+    ;;
+  level)
+    curl -fsS --max-time 10 "$AUDIO/level"
     echo
     ;;
   mode)
