@@ -361,8 +361,9 @@ core that runs slowly at low load. Since then `arecord` runs only while a client
 - Full screen by a click on the picture (2026-12-21, a separate headless Chrome driven
   with real mouse events, ms4 at 1080p50): the click makes the picture frame the full
   screen element and the picture fills the window with black bars where the shape differs;
-  a second click leaves full screen and the page is as before. Esc was not tested (the
-  browser handles that key itself, not the page). In a browser tab that is not the front
+  a second click leaves full screen and the page is as before. Esc leaves it too (checked
+  by hand in desktop Chrome; the browser handles that key itself, not the page, so the
+  automated test cannot send it). In a browser tab that is not the front
   tab of its window Chrome refuses full screen ("not granted"); the page then stays as it is.
 
 ### Sound delay on the control page (2026-12-20)
