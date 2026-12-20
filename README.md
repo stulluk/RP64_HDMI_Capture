@@ -44,7 +44,7 @@ There is no login: everybody on the LAN can read the streams and switch the mode
 
 `http://192.168.1.36:8080/` lists the sticks; `http://192.168.1.36:8080/ms3` shows the live
 picture of ms3, what the stick delivers (resolution, frames per second), the audio level,
-a "Sound on" button, and one button per mode:
+a "Sound on" button with a volume slider, and one button per mode:
 
 | Button | Mode |
 |---|---|
@@ -163,9 +163,10 @@ HDMI source -> capture stick -> USB port or hub -> rp64
   are passed through, not re-encoded.
 - Audio: `board/files/hdmi_audio_httpd.py` runs one `arecord` per stick, only while a
   client reads, and copies the samples to every HTTP client. On the control page the
-  sound is off until "Sound on" is pressed; "Sound off" or pause on the player closes the
-  connection, so the capture stops too. A client that stops reading without closing is
-  cut off after about 2 s. The MS2109 announces "96000 Hz mono"; the data is 48000 Hz
+  sound is off until "Sound on" is pressed; "Sound off" closes the connection, so the
+  capture stops too. The page plays the stream with Web Audio and keeps about 0.1 s of
+  sound buffered (see "Sound delay on the control page"). A client that stops reading
+  without closing is cut off after about 2 s. The MS2109 announces "96000 Hz mono"; the data is 48000 Hz
   stereo, interleaved, and the stereo pairs start at the second sample. The server reads
   the stream as announced, drops the first sample and serves it as 48000 Hz stereo.
 - Settings per stick: `/etc/rp64-hdmi-capture/msN.env` on the box (ports, resolution,
@@ -351,6 +352,41 @@ core that runs slowly at low load. Since then `arecord` runs only while a client
   downloads such an address at once, even with `preload="none"`, and the capture never
   stopped while the page was open. That is why the idle player now has no address at all.
 
+### Sound delay on the control page (2026-12-20)
+
+Observation: on the control page the sound came about one second after the picture.
+
+Video and audio are two independent HTTP streams. Nothing in the box aligns them and
+there is no setting for it; each is simply sent as soon as it is captured. The picture is
+drawn by the browser as each frame arrives. The delay was in how the page played the sound:
+
+| Player on the page | Sound starts after "Sound on" | Sound behind the newest data received |
+|---|---|---|
+| `<audio>` element (until 2026-12-20) | 1.27 s | 1.32 s, constant (1.0-1.2 s of data waiting in the player) |
+| Web Audio, 0.1 s target buffer (now) | 0.10 s | 0.11-0.14 s buffered, plus about 0.05 s output delay of the browser |
+
+Measured in Chrome on amdpc with ms4, 20 s each; with Web Audio the buffer stayed between
+108 and 140 ms without a jump, and the sound stops the capture on the box as before
+(0 clients after 1 s, capture off after 5 s).
+
+How the page plays sound now: it reads `/audio.wav` with `fetch`, turns each piece of
+16-bit stereo data into an audio buffer and schedules it 0.1 s ahead of the speaker. If the
+buffer ever runs empty or grows beyond 0.35 s (clock drift between the stick and the sound
+card, a network stall) it jumps to the newest sound; the page shows the buffer, the output
+delay and the number of jumps next to the button.
+
+Not measured:
+
+- The real offset between picture and sound at the viewer. That needs a source event that
+  is visible and audible at the same instant (a test clip with a flash and a beep). Only
+  the delay of the sound path in the browser was measured, and that fell from 1.3 s to
+  about 0.2 s.
+- The offset between picture and sound inside the capture stick.
+- Runs longer than 20 s (how often a jump happens through clock drift), and other browsers.
+
+Other players (mpv, ffplay, a plain `<audio>` element) buffer on their own: with them the
+sound delay depends on their settings, not on the box.
+
 ### Jerky motion comes from the display, not from the stream (2026-12-20)
 
 Observation: a 50 Hz source (Turbo4K set to 1080p50, a news channel with a scrolling
@@ -378,6 +414,11 @@ show 50 frames evenly: the frames stay on screen for one refresh (13 ms) and two
 with two identical monitors, one at 74.97 Hz and one at 50 Hz: the same Chrome window
 with the ms4 page is jerky on the 74.97 Hz monitor and fluid after dragging it to the 50 Hz
 monitor.
+
+Decision (Sertac, 2026-12-20): the monitor used for viewing the streams is set to 50 Hz.
+That gave the best result. Nothing is changed on the box or on the control page for this,
+and player-side tricks (frame blending in mpv, variable refresh rate, 1080p25 on a 75 Hz
+display) are not pursued.
 
 What follows:
 

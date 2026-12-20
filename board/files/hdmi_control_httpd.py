@@ -86,8 +86,8 @@ PAGE = """<!doctype html>
     <tr><td class="k">Stream clients</td><td id="clients">...</td></tr>
   </table>
   <div class="row"><button id="listen">Sound on</button>
-    <audio id="sound" controls hidden></audio>
-    <span class="note">sound of this stick; the box captures audio only while somebody listens</span></div>
+    <input id="volume" type="range" min="0" max="100" value="100" aria-label="volume">
+    <span class="note" id="soundnote">sound of this stick; the box captures audio only while somebody listens</span></div>
   <p class="note">A mode button restarts the video stream of this stick: every reader of
   the stream is cut off for one or two seconds and then gets the new resolution. The
   setting stays after a reboot. __LIMITS__</p>
@@ -105,35 +105,91 @@ let busy = false;
 
 document.getElementById("nav").innerHTML = STICKS.map(
   s => '<a href="/' + s + '"' + (s === STICK ? ' class="here"' : '') + '>' + s + '</a>').join("");
-// The box captures audio only while somebody listens, so this page must hold no audio
-// connection while the sound is off. A player that merely has an address starts to
-// download it (Chrome does so even with preload="none"), and a paused player keeps its
-// connection. Therefore the player has no address at all until "Sound on" is pressed,
-// and "Sound off" (or pause on the player) removes the address again.
-const sound = document.getElementById("sound");
+// Sound. The box captures audio only while somebody listens, so this page holds no audio
+// connection while the sound is off. The stream is played with Web Audio, not with an
+// <audio> element: that element collects more than a second of data before it plays (1.3 s
+// behind the picture, measured), and it downloads its address even while it is idle.
+// Here the WAV stream is read with fetch and every piece is scheduled a short time ahead.
 const listen = document.getElementById("listen");
-let listening = false;
+const volume = document.getElementById("volume");
+const soundNote = document.getElementById("soundnote");
+const SOUND_NOTE = soundNote.textContent;
+const AUDIO_TARGET = 0.10;  // seconds of sound kept ahead of the speaker
+const AUDIO_MAX = 0.35;     // more than this ahead (clock drift, a stall): jump to the newest sound
+const snd = {ctx: null, gain: null, abort: null, next: 0, resyncs: 0};
+window.hdmiSound = snd;     // for measurements from the browser console
+
 function soundOff() {
-  listening = false;
-  sound.pause();
-  sound.removeAttribute("src");
-  sound.load();
-  sound.hidden = true;
+  if (snd.abort) snd.abort.abort();
+  if (snd.ctx) snd.ctx.close();
+  snd.ctx = snd.gain = snd.abort = null;
   listen.textContent = "Sound on";
   listen.classList.remove("active");
+  soundNote.textContent = SOUND_NOTE;
 }
-function soundOn() {
-  listening = true;
-  sound.src = AUDIO + "/audio.wav?t=" + Date.now();
-  sound.hidden = false;
+
+async function soundOn() {
+  const ctx = new AudioContext({sampleRate: 48000, latencyHint: "interactive"});
+  const gain = ctx.createGain();
+  gain.gain.value = volume.value / 100;
+  gain.connect(ctx.destination);
+  const abort = new AbortController();
+  Object.assign(snd, {ctx: ctx, gain: gain, abort: abort, next: 0, resyncs: -1});
   listen.textContent = "Sound off";
   listen.classList.add("active");
-  sound.play().catch(soundOff);
+  try {
+    const reply = await fetch(AUDIO + "/audio.wav?t=" + Date.now(), {signal: abort.signal, cache: "no-store"});
+    const reader = reply.body.getReader();
+    let rest = new Uint8Array(0);
+    let header = 44;  // WAV header of the stream
+    while (snd.ctx === ctx) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      let bytes = value;
+      if (rest.length) {
+        bytes = new Uint8Array(rest.length + value.length);
+        bytes.set(rest);
+        bytes.set(value, rest.length);
+      }
+      if (header) {
+        const skip = Math.min(header, bytes.length);
+        bytes = bytes.subarray(skip);
+        header -= skip;
+      }
+      const frames = bytes.length >> 2;  // 16-bit stereo: 4 bytes per sample pair
+      rest = bytes.slice(frames * 4);
+      if (!frames) continue;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, frames * 4);
+      const buffer = ctx.createBuffer(2, frames, 48000);
+      const left = buffer.getChannelData(0);
+      const right = buffer.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        left[i] = view.getInt16(i * 4, true) / 32768;
+        right[i] = view.getInt16(i * 4 + 2, true) / 32768;
+      }
+      const now = ctx.currentTime;
+      if (snd.next < now + 0.01 || snd.next > now + AUDIO_MAX) {
+        snd.next = now + AUDIO_TARGET;
+        snd.resyncs++;
+      }
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(gain);
+      node.start(snd.next);
+      snd.next += frames / 48000;
+    }
+  } catch (e) { /* switched off, or the box closed the stream */ }
+  if (snd.ctx === ctx) soundOff();
 }
-listen.addEventListener("click", () => (listening ? soundOff() : soundOn()));
-for (const name of ["pause", "ended", "error"]) {
-  sound.addEventListener(name, () => { if (listening) soundOff(); });
-}
+listen.addEventListener("click", () => (snd.ctx ? soundOff() : soundOn()));
+volume.addEventListener("input", () => { if (snd.gain) snd.gain.gain.value = volume.value / 100; });
+setInterval(() => {
+  if (!snd.ctx) return;
+  const ahead = Math.max(0, snd.next - snd.ctx.currentTime);
+  const out = (snd.ctx.outputLatency || 0) + (snd.ctx.baseLatency || 0);
+  soundNote.textContent = "sound on: " + Math.round(ahead * 1000) + " ms buffered, " +
+    Math.round(out * 1000) + " ms output, " + snd.resyncs + " jumps";
+}, 500);
 
 function loadVideo() { img.src = VIDEO + "/stream?t=" + Date.now(); }
 img.addEventListener("error", () => setTimeout(loadVideo, 1500));
