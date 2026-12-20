@@ -1,44 +1,60 @@
 {
   "project": "RP64_HDMI_Capture",
-  "updated": "2026-12-20",
+  "updated": "2026-12-20 (evening: board moved to another table, ms4 added)",
   "board": {
     "model": "Pine64 RockPro64 v2.1 (RK3399, 2 GB), DietPi / Debian 13, kernel 6.18.60",
     "ssh_alias": "rp64",
     "ip": "192.168.1.36",
-    "power_relay": "tasmota-12",
+    "power_relay": "tasmota-12 until 2026-12-20; that evening the board ran while tasmota-12 was OFF (other supply on the new table, not recorded yet)",
     "also": "cold standby of khadas, see /media/KINGDATA/DREJO-PROJECTS/ROCKPRO64",
-    "boot_medium_seen": "eMMC only (no SD card, no USB stick plugged in on 2026-12-20)"
+    "boot_medium_seen": "eMMC only (no SD card, no USB stick plugged in on 2026-12-20)",
+    "usb_ports": {
+      "Type-C (controller usb@fe800000, xhci)": "USB hub, ms1 on hub port 1",
+      "USB 3.0 Type-A (controller usb@fe900000, xhci)": "ms3 (runs at 480 Mbit/s, the MS2109 is a USB 2.0 device)",
+      "USB 2.0 Type-A (controller fe3c0000, ehci)": "ms4",
+      "USB 2.0 Type-A (controller fe380000, ehci)": "free"
+    }
   },
   "usb_hub": {
-    "model": "VIA Labs USB 3.0 hub (2109:0817 / 2109:2817) with AX88179 Gigabit NIC (eth1, down, unused)",
+    "model": "VIA Labs hub on the Type-C port; on 2026-12-20 evening only its USB 2.0 side (2109:2817) was listed, no NIC",
     "board_port": "Type-C (controller usb@fe800000)",
-    "note": "ms3 is on its USB 2.0 side; until 2026-12-20 ms1 was there too and both shared one 480 Mbit bus",
-    "free_board_ports": "USB 3.0 Type-A and one USB 2.0 Type-A port (separate buses)"
+    "note": "ms1 is on hub port 1 since the evening of 2026-12-20"
   },
   "capture_sticks": {
     "ms1": {
       "usb_id": "534d:2101",
       "video_port": 8081,
       "audio_port": 8091,
-      "source": "V10 satellite receiver",
-      "source_relay": "tasmota-3",
-      "board_port": "USB 2.0 Type-A port of controller fe380000, own bus (moved there by Sertac on 2026-12-20)"
+      "source": "none (no HDMI cable) on 2026-12-20 evening",
+      "board_port": "hub port 1 (hub on the Type-C port)",
+      "chip": "MS2109"
     },
     "ms2": {
       "usb_id": "534d:2102",
       "video_port": 8082,
       "audio_port": 8092,
-      "source": "not plugged in"
+      "source": "not plugged in",
+      "chip": "MS2109"
     },
     "ms3": {
       "usb_id": "534d:2103",
       "video_port": 8083,
       "audio_port": 8093,
+      "source": "V10 satellite receiver",
+      "source_relay": "tasmota-3",
+      "board_port": "USB 3.0 Type-A port, direct",
+      "chip": "MS2109"
+    },
+    "ms4": {
+      "chip": "MS2130 (detected by ms-tools, case not opened)",
+      "usb_id": "345f:2130 (stock id, 'MACROSILICON USB3.0 UHD')",
+      "video_port": 8084,
+      "audio_port": 8094,
       "source": "Turbo4K satellite receiver (192.168.1.230)",
       "source_relay": "tasmota-7",
-      "board_port": "hub port 1 (hub on the Type-C port)"
+      "board_port": "USB 2.0 Type-A port of controller fe3c0000, direct; must stay on a USB 2.0 port (MJPEG only there)"
     }
   },
-  "stream_settings": "1920x1080 at 30 fps for ms1 and ms3 since 2026-12-20 (each stick on its own USB bus); /etc/rp64-hdmi-capture/msN.env on the board. Repository default is 25 fps, the rate that also works with two sticks on one bus",
-  "sources_checked_by": "another lab session on 2026-12-20 (source and relay of each stick)"
+  "stream_settings": "on 2026-12-20 evening: ms1 720p60, ms3 1080p30, ms4 1080p50; /etc/rp64-hdmi-capture/msN.env on the board. Repository default for ms1-ms3 is 1080p at 25 fps, the rate that also works with two sticks on one bus",
+  "sources_checked_by": "Sertac named the sources on 2026-12-20 evening; a frame of each stream matched (ms1 colour bars, ms3 TRT 1, ms4 TRT SPOR)"
 }

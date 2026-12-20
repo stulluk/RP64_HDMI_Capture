@@ -1,7 +1,8 @@
-# MacroSilicon MS2109 HDMI capture sticks on the RockPro64 capture box.
+# MacroSilicon HDMI capture sticks (MS2109, MS2130) on the RockPro64 capture box.
 # Same names as on amdpc (/etc/udev/rules.d/98-hdmi-capture.rules there): the sticks have
 # no serial number, their EEPROM was patched to a product id of their own:
 #   ms1 = 534d:2101, ms2 = 534d:2102, ms3 = 534d:2103
+# ms4 is an MS2130 stick with its stock id 345f:2130 (the only one of its kind here).
 #
 # Each stick shows two V4L2 nodes; only the one with the capture capability gets the name.
 # TAG systemd + SYSTEMD_WANTS: the stream services start when a stick is plugged in and
@@ -11,13 +12,19 @@
 SUBSYSTEM=="video4linux", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2101", ENV{ID_V4L_CAPABILITIES}==":capture:", SYMLINK+="hdmi-ms1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hdmi-video@ms1.service"
 SUBSYSTEM=="video4linux", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2102", ENV{ID_V4L_CAPABILITIES}==":capture:", SYMLINK+="hdmi-ms2", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hdmi-video@ms2.service"
 SUBSYSTEM=="video4linux", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2103", ENV{ID_V4L_CAPABILITIES}==":capture:", SYMLINK+="hdmi-ms3", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hdmi-video@ms3.service"
+# ms4 delivers MJPEG only on a USB 2.0 port (speed 480). On a USB 3 port it delivers
+# uncompressed YUYV only: there it gets another name and no video stream is started.
+SUBSYSTEM=="video4linux", ATTRS{idVendor}=="345f", ATTRS{idProduct}=="2130", ATTRS{speed}=="480", ENV{ID_V4L_CAPABILITIES}==":capture:", SYMLINK+="hdmi-ms4", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hdmi-video@ms4.service"
+SUBSYSTEM=="video4linux", ATTRS{idVendor}=="345f", ATTRS{idProduct}=="2130", ATTRS{speed}!="480", ENV{ID_V4L_CAPABILITIES}==":capture:", SYMLINK+="hdmi-ms4-yuv-only"
 
 # ALSA card id: arecord -D hw:CARD=hdmi_msN,DEV=0 works, stable across reboots
 SUBSYSTEM=="sound", KERNEL=="card*", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2101", ATTR{id}="hdmi_ms1"
 SUBSYSTEM=="sound", KERNEL=="card*", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2102", ATTR{id}="hdmi_ms2"
 SUBSYSTEM=="sound", KERNEL=="card*", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2103", ATTR{id}="hdmi_ms3"
+SUBSYSTEM=="sound", KERNEL=="card*", ATTRS{idVendor}=="345f", ATTRS{idProduct}=="2130", ATTR{id}="hdmi_ms4"
 
 # Audio: /dev/hdmi-msN-audio (PCM capture node) -> hdmi-audio@msN.service
 SUBSYSTEM=="sound", KERNEL=="pcmC*D*c", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2101", SYMLINK+="hdmi-ms1-audio", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hdmi-audio@ms1.service"
 SUBSYSTEM=="sound", KERNEL=="pcmC*D*c", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2102", SYMLINK+="hdmi-ms2-audio", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hdmi-audio@ms2.service"
 SUBSYSTEM=="sound", KERNEL=="pcmC*D*c", ATTRS{idVendor}=="534d", ATTRS{idProduct}=="2103", SYMLINK+="hdmi-ms3-audio", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hdmi-audio@ms3.service"
+SUBSYSTEM=="sound", KERNEL=="pcmC*D*c", ATTRS{idVendor}=="345f", ATTRS{idProduct}=="2130", SYMLINK+="hdmi-ms4-audio", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hdmi-audio@ms4.service"

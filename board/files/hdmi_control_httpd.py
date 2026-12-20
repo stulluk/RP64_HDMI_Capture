@@ -14,7 +14,9 @@ Pages and API (port 8080 by default):
                          "X-Requested-With: hdmi-control" (a web page of another site
                          cannot send it, so it cannot switch modes behind your back)
 
-Only the modes in MODES can be set. Only the Python standard library is used.
+Only the modes in MODES can be set, and per stick only those its settings file lists in
+"MODES=" (a stick without that line gets DEFAULT_MODES, the real modes of the MS2109).
+Only the Python standard library is used.
 """
 
 import argparse
@@ -28,15 +30,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 CONF_DIR = "/etc/rp64-hdmi-capture"
-STICKS = ("ms1", "ms2", "ms3")
-# The modes of the MS2109 that deliver what they promise (see the README: its 1080p60 mode
-# sends 30 real frames per second, and there is no 1080p50).
+STICKS = ("ms1", "ms2", "ms3", "ms4")
+# Every mode the page can set.
 MODES = {
+  "1080p50": ("1920x1080", 50),
   "1080p30": ("1920x1080", 30),
   "1080p25": ("1920x1080", 25),
   "720p50": ("1280x720", 50),
   "720p60": ("1280x720", 60),
 }
+# The modes of the MS2109 that deliver what they promise (see the README: its 1080p60 mode
+# sends 30 real frames per second, and it has no 1080p50). The MS2130 stick lists its own
+# modes in its settings file.
+DEFAULT_MODES = ("1080p30", "1080p25", "720p50", "720p60")
 
 PAGE = """<!doctype html>
 <html lang="en">
@@ -83,7 +89,7 @@ PAGE = """<!doctype html>
     <span class="note">sound of this stick (press play)</span></div>
   <p class="note">A mode button restarts the video stream of this stick: every reader of
   the stream is cut off for one or two seconds and then gets the new resolution. The
-  setting stays after a reboot. 1080p goes up to 30 fps; 50 and 60 fps exist at 720p only.</p>
+  setting stays after a reboot. __LIMITS__</p>
 </main>
 <script>
 const STICK = "__STICK__";
@@ -138,7 +144,8 @@ async function refresh() {
     if (!busy) document.getElementById("mode").textContent =
       (data.mode || "other") + " (" + data.resolution + " at " + data.fps + " fps)";
     const d = document.getElementById("delivers");
-    if (!data.plugged) { d.textContent = "stick not plugged in"; d.className = "bad"; }
+    if (data.yuv_only) { d.textContent = "stick is on a USB 3 port: it delivers uncompressed video only, no stream. Move it to a USB 2.0 port"; d.className = "bad"; }
+    else if (!data.plugged) { d.textContent = "stick not plugged in"; d.className = "bad"; }
     else if (!data.video || !data.video.online) { d.textContent = "no picture from the stick"; d.className = "bad"; }
     else { d.textContent = data.video.width + "x" + data.video.height + ", " + data.video.captured_fps + " fps"; d.className = ""; }
     document.getElementById("clients").textContent = data.video ? data.video.clients : "-";
@@ -174,6 +181,22 @@ def read_settings(stick: str) -> dict[str, str]:
       if match:
         settings[match.group(1)] = match.group(2)
   return settings
+
+
+def stick_modes(settings: dict[str, str]) -> list[str]:
+  """Return the mode names a stick may use: its MODES= line, else the MS2109 defaults."""
+  listed = [name.strip() for name in settings.get("MODES", "").split(",")]
+  modes = [name for name in listed if name in MODES]
+  return modes or list(DEFAULT_MODES)
+
+
+def limits_text(modes: list[str]) -> str:
+  """Describe the highest frame rate per resolution among a stick's modes."""
+  best: dict[str, int] = {}
+  for name in modes:
+    height = name.split("p", 1)[0] + "p"
+    best[height] = max(best.get(height, 0), MODES[name][1])
+  return "On this stick " + ", ".join(f"{h} goes up to {f} fps" for h, f in best.items()) + "."
 
 
 def write_mode(stick: str, resolution: str, fps: int) -> None:
@@ -213,7 +236,9 @@ def stick_state(stick: str) -> dict[str, object]:
   state: dict[str, object] = {
     "stick": stick,
     "plugged": os.path.exists(f"/dev/hdmi-{stick}"),
+    "yuv_only": os.path.exists(f"/dev/hdmi-{stick}-yuv-only"),
     "mode": mode,
+    "modes": stick_modes(settings),
     "resolution": resolution,
     "fps": fps,
     "video": None,
@@ -236,6 +261,16 @@ def stick_state(stick: str) -> dict[str, object]:
       "clients": audio.get("clients"),
     }
   return state
+
+
+def index_item(stick: str) -> str:
+  """Return the list entry of one stick for the index page."""
+  if os.path.exists(f"/dev/hdmi-{stick}"):
+    return f'<li><a href="/{stick}">{stick}</a></li>'
+  if os.path.exists(f"/dev/hdmi-{stick}-yuv-only"):
+    return (f'<li><a href="/{stick}">{stick}</a> (on a USB 3 port: no video stream, '
+            "move it to a USB 2.0 port)</li>")
+  return f'<li class="off">{stick} (not plugged in)</li>'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -264,16 +299,14 @@ class Handler(BaseHTTPRequestHandler):
     url = urlparse(self.path)
     name = url.path.strip("/")
     if url.path == "/":
-      items = "".join(
-        f'<li><a href="/{s}">{s}</a></li>' if os.path.exists(f"/dev/hdmi-{s}")
-        else f'<li class="off">{s} (not plugged in)</li>'
-        for s in STICKS
-      )
+      items = "".join(index_item(s) for s in STICKS)
       self._send(200, INDEX.replace("__ITEMS__", items).encode(), "text/html; charset=utf-8")
     elif name in STICKS:
+      modes = stick_modes(read_settings(name))
       page = (
         PAGE.replace("__STICK__", name)
-        .replace("__MODES__", json.dumps(list(MODES)))
+        .replace("__MODES__", json.dumps(modes))
+        .replace("__LIMITS__", limits_text(modes))
         .replace("__STICKS__", json.dumps(list(STICKS)))
       )
       self._send(200, page.encode(), "text/html; charset=utf-8")
@@ -301,8 +334,12 @@ class Handler(BaseHTTPRequestHandler):
     except (ValueError, AttributeError):
       self._json(400, {"error": "body must be JSON with stick and mode"})
       return
-    if stick not in STICKS or mode not in MODES:
-      self._json(400, {"error": f"stick must be one of {list(STICKS)}, mode one of {list(MODES)}"})
+    if stick not in STICKS:
+      self._json(400, {"error": f"stick must be one of {list(STICKS)}"})
+      return
+    allowed = stick_modes(read_settings(stick))
+    if mode not in allowed:
+      self._json(400, {"error": f"mode of {stick} must be one of {allowed}"})
       return
     resolution, fps = MODES[mode]
     write_mode(stick, resolution, fps)

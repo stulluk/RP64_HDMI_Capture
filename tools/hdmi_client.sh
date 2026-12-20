@@ -3,11 +3,12 @@
 # the state of a stream from any PC on the LAN. Needs curl; "record" also needs ffmpeg.
 #
 # Usage:
-#   hdmi_client.sh snapshot <ms1|ms2|ms3> <out.jpg>
-#   hdmi_client.sh record   <ms1|ms2|ms3> <seconds> <out.mkv>   (MJPEG and PCM, no re-encode)
-#   hdmi_client.sh state    <ms1|ms2|ms3>
-#   hdmi_client.sh mode     <ms1|ms2|ms3> [1080p30|1080p25|720p50|720p60]   (no mode: show it)
-#   hdmi_client.sh urls     <ms1|ms2|ms3>
+#   hdmi_client.sh snapshot <ms1..ms4> <out.jpg>
+#   hdmi_client.sh record   <ms1..ms4> <seconds> <out.mkv>   (MJPEG and PCM, no re-encode)
+#   hdmi_client.sh state    <ms1..ms4>
+#   hdmi_client.sh mode     <ms1..ms4> [mode]   (no mode: show it and the allowed modes)
+#   hdmi_client.sh urls     <ms1..ms4>
+# Modes: 1080p30 1080p25 720p50 720p60; ms4 also 1080p50.
 # Environment: HDMI_BOX (default 192.168.1.36)
 set -euo pipefail
 
@@ -15,8 +16,8 @@ CMD="${1:-}"
 NAME="${2:-}"
 BOX="${HDMI_BOX:-192.168.1.36}"
 case "$NAME" in
-  ms1 | ms2 | ms3) N="${NAME#ms}" ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  ms1 | ms2 | ms3 | ms4) N="${NAME#ms}" ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 VIDEO="http://$BOX:808$N"
 AUDIO="http://$BOX:809$N"
@@ -69,7 +70,7 @@ case "$CMD" in
     echo "control page : http://$BOX:8080/$NAME"
     ;;
   *)
-    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

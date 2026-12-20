@@ -1,7 +1,7 @@
 # RP64 HDMI Capture
 
 The RockPro64 (`rp64`, 192.168.1.36) as a network HDMI capture box for the MacroSilicon
-MS2109 capture sticks of the lab. Each stick that is plugged in becomes a live MJPEG video
+capture sticks of the lab (three MS2109 sticks and one MS2130 stick). Each stick that is plugged in becomes a live MJPEG video
 stream and a WAV audio stream on the LAN. Any PC or session reads them over HTTP; nobody
 has to own the USB device.
 
@@ -13,13 +13,19 @@ shows after it has been idle, and the "device busy" conflicts between readers.
 
 | Stick | USB id | Source on 2026-12-20 | Video | Audio |
 |---|---|---|---|---|
-| ms1 | `534d:2101` | V10 satellite receiver | `http://192.168.1.36:8081/stream` | `http://192.168.1.36:8091/audio.wav` |
+| ms1 | `534d:2101` | no HDMI source (colour bars) | `http://192.168.1.36:8081/stream` | `http://192.168.1.36:8091/audio.wav` |
 | ms2 | `534d:2102` | (not plugged in) | `http://192.168.1.36:8082/stream` | `http://192.168.1.36:8092/audio.wav` |
-| ms3 | `534d:2103` | Turbo4K satellite receiver | `http://192.168.1.36:8083/stream` | `http://192.168.1.36:8093/audio.wav` |
+| ms3 | `534d:2103` | V10 satellite receiver | `http://192.168.1.36:8083/stream` | `http://192.168.1.36:8093/audio.wav` |
+| ms4 | `345f:2130` | Turbo4K satellite receiver | `http://192.168.1.36:8084/stream` | `http://192.168.1.36:8094/audio.wav` |
+
+The sources are those of the evening of 2026-12-20 (the board and the sticks were moved to
+another table that day; before, ms1 had the V10 and ms3 the Turbo4K). ms1 to ms3 are MS2109
+sticks; ms4 is an MS2130 stick, added on 2026-12-20, see "ms4, the MS2130 stick" below.
 
 Per stick, video port `808N`, audio port `809N`:
 
-- `/stream` MJPEG (multipart), 1920x1080, 30 fps (set on the box since 2026-12-20; default 25)
+- `/stream` MJPEG (multipart); resolution and frame rate are the mode set for the stick
+  (on 2026-12-20: ms1 720p60, ms3 1080p30, ms4 1080p50)
 - `/snapshot` one JPEG, the current frame (answers in about 10 ms)
 - `/state` JSON (video: online, resolution, fps, clients; audio: clients, level of the last
   second, seconds captured)
@@ -35,10 +41,14 @@ a player for the sound, and one button per mode:
 
 | Button | Mode |
 |---|---|
-| 1080p30 | 1920x1080, 30 fps (set on ms1 and ms3 since 2026-12-20) |
+| 1080p50 | 1920x1080, 50 fps (ms4 only) |
+| 1080p30 | 1920x1080, 30 fps |
 | 1080p25 | 1920x1080, 25 fps |
 | 720p50 | 1280x720, 50 fps |
 | 720p60 | 1280x720, 60 fps |
+
+Each stick page shows only the modes that stick really delivers: ms1 to ms3 the four below
+1080p50, ms4 all five. A request for another mode is refused.
 
 A button writes the mode into `/etc/rp64-hdmi-capture/msN.env` and restarts the video
 stream of that stick. Every reader of that stream is cut off for a moment (the picture was
@@ -114,13 +124,14 @@ Notes for scripts that used the sticks on amdpc before (`/dev/hdmi-msN`):
 ## How it works
 
 ```
-HDMI source -> MS2109 stick -> USB hub -> rp64
+HDMI source -> capture stick -> USB port or hub -> rp64
   udev rule (product id)  -> /dev/hdmi-msN        -> hdmi-video@msN.service (uStreamer)
                           -> /dev/hdmi-msN-audio  -> hdmi-audio@msN.service (arecord + Python)
 ```
 
 - `board/files/98-hdmi-capture.rules`: the sticks have no serial number; their EEPROM was
-  patched to a product id of their own (2101, 2102, 2103). The rule names the capture node
+  patched to a product id of their own (2101, 2102, 2103); ms4 keeps its stock id
+  `345f:2130`. The rule names the capture node
   `/dev/hdmi-msN`, the sound card `hdmi_msN` and the PCM node `/dev/hdmi-msN-audio`, and
   asks systemd to start the two services (`SYSTEMD_WANTS`).
 - The services are bound to these device names: they start when a stick is plugged in and
@@ -133,10 +144,13 @@ HDMI source -> MS2109 stick -> USB hub -> rp64
   the stream as announced, drops the first sample and serves it as 48000 Hz stereo.
 - Settings per stick: `/etc/rp64-hdmi-capture/msN.env` on the box (ports, resolution,
   frame rate). After a change: `systemctl restart hdmi-video@msN hdmi-audio@msN`.
+  Two optional lines describe a stick that is not an MS2109: `AUDIO_SOURCE=stereo48` (audio
+  is read as announced, no MS2109 correction) and `MODES=...` (the mode buttons of that
+  stick). Without them a stick is treated as an MS2109.
 - Both run as the system user `hdmicap` (groups `video`, `audio`).
 - Control page: `board/files/hdmi_control_httpd.py` (`hdmi-control.service`, port 8080,
   enabled at boot). It runs as root because it restarts `hdmi-video@msN.service`; it can
-  write only `/etc/rp64-hdmi-capture`, knows only the four modes above, and takes a mode
+  write only `/etc/rp64-hdmi-capture`, knows only the modes above, and takes a mode
   change only as a POST with the header `X-Requested-With: hdmi-control`.
 
 ## Installation
@@ -237,6 +251,58 @@ So 1080p goes up to 30 fps; a true 50 or 60 fps needs 720p. A plain frame counte
 device is fooled by the 1080p60 mode (it counts the empty frames too): count frames larger
 than a few bytes.
 
+### ms4, the MS2130 stick (2026-12-20)
+
+A fourth stick, USB id `345f:2130`, "MACROSILICON USB3.0 UHD". The `ms-tools` program
+detects an MS2130 (the case was not opened). It is the only stick of its kind here, so its
+stock USB id is enough for the udev rule; nothing was written to it.
+
+What it offers depends on the USB port:
+
+| | On a USB 3 port (5 Gbit/s) | On a USB 2.0 port (480 Mbit/s) |
+|---|---|---|
+| Format | uncompressed YUYV only | MJPEG only |
+| 1920x1080 | 60, 50, 30, 20, 10 fps | 50, 30, 25, 20, 10 fps |
+| 1280x720 | 60, 50, 30, 20, 10 fps | 60, 50, 30, 20, 10 fps |
+| Data rate at 1080p | about 2 Gbit/s at 60 fps | 61-74 Mbit/s at 50 fps, 35 at 30 fps |
+| Largest mode | 1920x1080 (and 1600x1200); no 4K capture mode | same |
+
+- **Keep ms4 on a USB 2.0 port of the board.** There it delivers MJPEG and the box passes
+  the frames through like those of the other sticks. On a USB 3 port it delivers YUYV only:
+  1080p60 is about 2 Gbit/s, more than the Gigabit Ethernet of the board, and it would have
+  to be encoded on the board. That is not implemented.
+- **The udev rule tells the two cases apart** by the USB speed of the stick (`speed` is
+  480 on a USB 2.0 port). On a USB 2.0 port the capture node is `/dev/hdmi-ms4` and the
+  video stream starts. On any other speed the node is named `/dev/hdmi-ms4-yuv-only`, no
+  video stream is started, and the control page says that the stick is on a USB 3 port and
+  has to be moved. The audio stream runs in both cases. The USB 2.0 case was tested on the
+  board; the USB 3 case was tested only with a placeholder link for the control page, the
+  stick itself was not moved to a USB 3 port of the board.
+- **Its frame rates are real.** Checked with a 25 frames per second source: at 1080p50 every
+  picture arrives exactly twice, at 1080p30 five new pictures are followed by one repeat,
+  at 720p60 the repeats follow a 2-3 pattern. No empty frames. So ms4 gives a true 1080p50,
+  which the MS2109 sticks cannot.
+- **Audio is announced correctly:** 48000 Hz stereo. `AUDIO_SOURCE=stereo48` in `ms4.env`
+  makes the audio server read it as it is.
+- **Through the box (ms4 on the board's USB 2.0 port, 1080p50):** 49.99 fps, 74.0 Mbit/s,
+  frames 172-201 kB, delay box to client median 5 ms (max 13 ms), audio in real time. All
+  five modes switch with the picture back 0.2 s after the request. With ms1 (720p60) and
+  ms3 (1080p30) running at the same time: no USB error, each stick is on its own controller.
+- **Damaged frames.** In direct captures 7 of 3600 frames at 1080p had no JPEG end marker,
+  and the first frame after a mode change can be damaged. In the stream of the box 1 of 500
+  frames was damaged. A reader should skip a frame that does not decode.
+- **Idle.** Like the other sticks it is put to sleep after 2 s without a reader, and the
+  next open then starts with about 2 s of black frames (colour bars on the MS2109). The
+  stream service keeps it open, so clients do not see this.
+- Unplug and replug (driver unbind and bind) stops and starts its two services; after a
+  reboot of the board all three sticks stream again by themselves (control page back 24 s
+  after the reboot command).
+- CPU of the box with no client: video 3-5 %, audio 7 % of one core per stick.
+
+Not measured for ms4: picture quality against the MS2109 at the same source (it compresses
+more: 35 Mbit/s at 1080p30, the MS2109 54-67), a 4K source at its input, and the delay
+inside the stick.
+
 Not measured:
 
 - The delay inside the stick (HDMI in to USB frame). The 4-6 ms above is only the box and
@@ -251,7 +317,12 @@ Not measured:
   eMMC system only.
 - ALSA card numbers change between boots (ms3 was card 2, then card 1). Use the names.
 - USB bus numbers change between boots too.
-- `tasmota-12` powers the board; the sources have their own relays (see the lab file).
+- Until 2026-12-20 the relay `tasmota-12` powered the board. That evening the board ran
+  on another table while `tasmota-12` was off, so it has another supply there; see the lab
+  file. The sources have their own relays.
+- The USB id of ms4 can be changed if a second MS2130 stick ever turns up: its firmware
+  sits in a 64 KiB SPI flash that `ms-tools` reads and writes, and both USB device
+  descriptors are plain data in it. This was only read, never written.
 
 ## Repository layout
 

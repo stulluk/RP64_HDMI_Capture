@@ -2,7 +2,7 @@ RP64 HDMI capture box
 Source and documentation: the "RP64_HDMI_Capture" repository on amdpc
 (/media/KINGDATA/DREJO-PROJECTS/RP64_HDMI_Capture).
 
-Per stick msN (N = 1, 2, 3):
+Per stick msN (N = 1..4; ms1-ms3 are MS2109 sticks, ms4 is the MS2130 stick):
   video  http://<board>:808N/stream    MJPEG (also /snapshot, /state)
   audio  http://<board>:809N/audio.wav WAV, s16le 48000 Hz stereo (also /state)
 Control page with mode buttons: http://<board>:8080/msN (hdmi-control.service)

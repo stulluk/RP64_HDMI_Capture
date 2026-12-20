@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve the audio of one MS2109 HDMI capture stick as an endless WAV stream over HTTP.
+"""Serve the audio of one HDMI capture stick as an endless WAV stream over HTTP.
 
 uStreamer carries video only, so audio is a stream of its own. This server keeps the
 capture device open all the time (one `arecord` process) and copies the samples to every
@@ -11,6 +11,10 @@ what it really is. The stereo pairs do not start at the first sample but at the 
 one (measured on ms1 and ms3: the pairing shifted by one sample correlates better), so the
 first sample is dropped. Linux has the same fix for the stock product id 534d:2109; these
 sticks carry the product ids 2101-2103, so the kernel does not apply it.
+
+The MS2130 stick (ms4) announces what it sends, 48000 Hz stereo, and is read as it is. The
+kind of stick comes from --source, or from AUDIO_SOURCE in the stick's settings file
+(SOURCES below; default "ms2109").
 
 Endpoints:
   /audio.wav  endless WAV (PCM s16le, 48000 Hz, stereo), about 1.5 Mbit/s
@@ -34,7 +38,12 @@ RATE = 48000
 CHANNELS = 2
 BYTES_PER_SECOND = RATE * CHANNELS * 2
 CHUNK_BYTES = 7680  # 40 ms of audio
-SKIP_BYTES = 2  # one 16-bit sample: aligns the stereo pairs of the MS2109 (see above)
+# How each kind of stick is read: (rate asked from ALSA, channels asked, bytes dropped at the
+# start). The MS2109 drops one 16-bit sample to align its stereo pairs (see above).
+SOURCES = {
+  "ms2109": (96000, 1, 2),
+  "stereo48": (48000, 2, 0),
+}
 CLIENT_QUEUE_CHUNKS = 50  # a client that falls 2 s behind is dropped
 
 
@@ -58,10 +67,11 @@ def alsa_device(pcm_path: str) -> str:
 class Hub:
   """Fan the captured chunks out to all connected clients and keep simple statistics."""
 
-  def __init__(self, name: str, device: str) -> None:
-    """Remember the stream name and the ALSA device for /state."""
+  def __init__(self, name: str, device: str, source: str) -> None:
+    """Remember the stream name, the ALSA device and the kind of stick for /state."""
     self.name = name
     self.device = device
+    self.source = source
     self.clients: set[asyncio.Queue[bytes | None]] = set()
     self.started = time.time()
     self.bytes_captured = 0
@@ -98,6 +108,7 @@ class Hub:
     return {
       "instance": self.name,
       "alsa_device": self.device,
+      "source": self.source,
       "format": f"wav pcm_s16le {RATE} Hz {CHANNELS} channels",
       "clients": len(self.clients),
       "dropped_clients": self.dropped_clients,
@@ -111,14 +122,16 @@ class Hub:
 
 async def capture(hub: Hub) -> None:
   """Run arecord and publish its output; return when arecord ends."""
+  rate, channels, skip_bytes = SOURCES[hub.source]
   proc = await asyncio.create_subprocess_exec(
-    "arecord", "-q", "-D", hub.device, "-f", "S16_LE", "-c", "1", "-r", "96000", "-t", "raw",
-    "--buffer-time=200000", "--period-time=20000",
+    "arecord", "-q", "-D", hub.device, "-f", "S16_LE", "-c", str(channels), "-r", str(rate),
+    "-t", "raw", "--buffer-time=200000", "--period-time=20000",
     stdout=asyncio.subprocess.PIPE,
   )
   assert proc.stdout is not None
   try:
-    await proc.stdout.readexactly(SKIP_BYTES)
+    if skip_bytes:
+      await proc.stdout.readexactly(skip_bytes)
     while True:
       chunk = await proc.stdout.readexactly(CHUNK_BYTES)
       hub.publish(chunk)
@@ -179,11 +192,12 @@ async def handle(hub: Hub, reader: asyncio.StreamReader, writer: asyncio.StreamW
 
 async def main_async(args: argparse.Namespace) -> int:
   """Start the HTTP server and the capture; end when the capture ends."""
-  hub = Hub(args.name, alsa_device(args.pcm))
+  hub = Hub(args.name, alsa_device(args.pcm), args.source)
   server = await asyncio.start_server(
     lambda r, w: handle(hub, r, w), host=args.host, port=args.port,
   )
-  print(f"audio {args.name}: {hub.device} -> http://{args.host}:{args.port}/audio.wav", flush=True)
+  print(f"audio {args.name}: {hub.device} ({hub.source}) -> "
+        f"http://{args.host}:{args.port}/audio.wav", flush=True)
   async with server:
     await capture(hub)
   print(f"audio {args.name}: arecord ended, leaving (systemd restarts the service)", flush=True)
@@ -197,6 +211,10 @@ def main() -> None:
   parser.add_argument("--pcm", required=True, help="PCM capture node, e.g. /dev/hdmi-ms1-audio")
   parser.add_argument("--host", default="0.0.0.0")
   parser.add_argument("--port", type=int, required=True)
+  parser.add_argument(
+    "--source", choices=sorted(SOURCES), default=os.environ.get("AUDIO_SOURCE") or "ms2109",
+    help="kind of stick (default: AUDIO_SOURCE from the settings file, else ms2109)",
+  )
   sys.exit(asyncio.run(main_async(parser.parse_args())))
 
 
