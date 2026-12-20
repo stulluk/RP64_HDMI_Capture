@@ -6,7 +6,9 @@ stream and a WAV audio stream on the LAN. Any PC or session reads them over HTTP
 has to own the USB device.
 
 Why: the sticks deliver MJPEG, so nothing is transcoded (µStreamer passes the frames
-through). The box keeps each stick open all the time, which removes the colour bars a stick
+through). This is a decision, not a stopgap: capturing uncompressed YUV and encoding it on
+the board was tried and dropped on 2026-12-20, see "Decision: MJPEG from the stick, no YUV"
+below. The box keeps each stick open all the time, which removes the colour bars a stick
 shows after it has been idle, and the "device busy" conflicts between readers.
 
 ## Use it (from any PC on the LAN)
@@ -345,6 +347,25 @@ core that runs slowly at low load. Since then `arecord` runs only while a client
   downloads such an address at once, even with `preload="none"`, and the capture never
   stopped while the page was open. That is why the idle player now has no address at all.
 
+### Decision: MJPEG from the stick, no YUV (Sertac, 2026-12-20)
+
+The YUV path is dropped completely. The box takes MJPEG from the sticks and passes it on.
+
+- **MJPEG from the sticks is good enough.** The sticks compress at about JPEG quality 75
+  in 4:2:2; in the experiment below the board's own encoders were not visibly or
+  measurably ahead at a comparable frame size.
+- **No hardware encoder is needed.** The RK3399 JPEG encoder works (64 fps at 1080p), but
+  nothing in this box uses it, and uStreamer cannot drive it anyway.
+- **The RockPro64 does the job with very little load.** Passing one 1080p stream on costs
+  3-5 % of one core and about 20 MB of memory per stick; audio costs nothing until somebody
+  listens. With three sticks streaming the six-core board is almost idle (load average
+  0.1-0.7, 46 C in the tests), next to its standby role.
+- A stick therefore belongs on a port where it delivers MJPEG. For ms4 that is a USB 2.0
+  link; the `hdmi-ms4-yuv-only` name and the note on the control page stay as a warning,
+  not as a feature to build on.
+
+The experiment that led to this is kept below as a record.
+
 ### Encoding YUV on the board instead of taking MJPEG from the stick (experiment, 2026-12-20)
 
 Question: if a stick delivers uncompressed YUV (ms4 on a real USB 3 link), what does it cost
@@ -387,9 +408,10 @@ What this says:
 - **The price of the YUV path is the USB side.** 1080p60 YUYV is 2 Gbit/s over USB 3, it
   needs a SuperSpeed link (ms4 came up at 480 Mbit/s on this board), and one such stick
   fills the bus. An MJPEG stick needs 35-75 Mbit/s, so three fit on the board at once.
-- **So:** for these sticks MJPEG from the stick stays the better default: no CPU, no extra
+- **So:** for these sticks MJPEG from the stick is the better way: no CPU, no extra
   memory, any USB port. Encoding on the board would pay off only for what the stick cannot
-  do in MJPEG: 1080p60 from ms4, or a chosen quality and bit rate.
+  do in MJPEG (1080p60 from ms4, or a chosen quality and bit rate), and that was judged not
+  worth it: see the decision above.
 
 What it would take, and what went wrong on the way:
 
