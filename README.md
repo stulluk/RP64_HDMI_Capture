@@ -70,6 +70,10 @@ tools/hdmi_client.sh mode ms3 720p60
 tools/hdmi_client.sh mode ms3
 ```
 
+If motion looks jerky (a news ticker that moves in steps), check the refresh rate of the
+monitor before blaming the stream: 50 fps is smooth only on a 50 Hz (or 100 Hz) display.
+See "Jerky motion comes from the display, not from the stream" below.
+
 Tell the other users of a stick before you switch it: a script that compares pictures gets
 another resolution.
 
@@ -346,6 +350,46 @@ core that runs slowly at low load. Since then `arecord` runs only while a client
   after 5 s). A first version re-armed an idle player with the stream address: Chrome
   downloads such an address at once, even with `preload="none"`, and the capture never
   stopped while the page was open. That is why the idle player now has no address at all.
+
+### Jerky motion comes from the display, not from the stream (2026-12-20)
+
+Observation: a 50 Hz source (Turbo4K set to 1080p50, a news channel with a scrolling
+ticker) looked less fluid in the browser and in mpv than on a TV, also with ms4 at 1080p50.
+The ticker moved in small jerks.
+
+Measured on the ms4 stream at 1080p50 (6 s read from the box, capture time of each frame
+from the `X-Timestamp` header of uStreamer, ticker position found by shifting the ticker
+strip of each frame against the next one):
+
+| | |
+|---|---|
+| Frames | 300 in 5.98 s = 49.98 fps |
+| Repeated frames | 0 of 299 frame pairs |
+| Ticker movement | exactly 3 pixels per frame in 299 of 299 pairs |
+| Time between frames at capture | median 20.0 ms |
+| Time between frames at the client | median 20.5 ms, standard deviation 1.7 ms |
+
+So the receiver sends 50 different frames per second, the stick captures all of them and
+the box passes all of them on at an even pace. MJPEG is not the cause.
+
+The cause was the monitor: both monitors of the PC ran at 74.91 Hz. 75 refreshes cannot
+show 50 frames evenly: the frames stay on screen for one refresh (13 ms) and two refreshes
+(27 ms) in turn, and the ticker moves "3 pixels, wait, 3 pixels, wait". Confirmed by Sertac
+with two identical monitors, one at 74.97 Hz and one at 50 Hz: the same Chrome window
+with the ms4 page is jerky on the 74.97 Hz monitor and fluid after dragging it to the 50 Hz
+monitor.
+
+What follows:
+
+- For fluid motion from a 50 Hz source, view the stream on a display that runs at 50 Hz
+  (or 100 Hz), and use a mode with 50 frames per second: 1080p50 on ms4, 720p50 on the
+  MS2109 sticks.
+- The MS2109 sticks at 1080p add a jerk of their own: 30 fps from a 50 Hz source drops
+  frames unevenly, and 25 fps is even but shows only every second motion step. That part
+  does not depend on the display.
+- A browser shows an MJPEG `<img>` as the frames arrive, not in step with the display,
+  and a player gets no time stamps from an MJPEG stream. Neither can hide a mismatch
+  between frame rate and refresh rate.
 
 ### Decision: MJPEG from the stick, no YUV (Sertac, 2026-12-20)
 
