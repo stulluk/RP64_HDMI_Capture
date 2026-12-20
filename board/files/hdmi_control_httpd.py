@@ -85,7 +85,8 @@ PAGE = """<!doctype html>
     <tr><td class="k">Audio level, last second</td><td id="audio">...</td></tr>
     <tr><td class="k">Stream clients</td><td id="clients">...</td></tr>
   </table>
-  <div class="row"><audio id="sound" controls preload="none"></audio>
+  <div class="row"><button id="listen">Sound on</button>
+    <audio id="sound" controls hidden></audio>
     <span class="note">sound of this stick; the box captures audio only while somebody listens</span></div>
   <p class="note">A mode button restarts the video stream of this stick: every reader of
   the stream is cut off for one or two seconds and then gets the new resolution. The
@@ -104,14 +105,35 @@ let busy = false;
 
 document.getElementById("nav").innerHTML = STICKS.map(
   s => '<a href="/' + s + '"' + (s === STICK ? ' class="here"' : '') + '>' + s + '</a>').join("");
-// The box captures audio only while somebody listens. Pause must therefore close the
-// connection (a paused player would keep it open): the player is re-armed with a fresh
-// address, and the next play starts a new live stream.
+// The box captures audio only while somebody listens, so this page must hold no audio
+// connection while the sound is off. A player that merely has an address starts to
+// download it (Chrome does so even with preload="none"), and a paused player keeps its
+// connection. Therefore the player has no address at all until "Sound on" is pressed,
+// and "Sound off" (or pause on the player) removes the address again.
 const sound = document.getElementById("sound");
-function armSound() { sound.src = AUDIO + "/audio.wav?t=" + Date.now(); sound.load(); }
-sound.addEventListener("pause", armSound);
-sound.addEventListener("ended", armSound);
-armSound();
+const listen = document.getElementById("listen");
+let listening = false;
+function soundOff() {
+  listening = false;
+  sound.pause();
+  sound.removeAttribute("src");
+  sound.load();
+  sound.hidden = true;
+  listen.textContent = "Sound on";
+  listen.classList.remove("active");
+}
+function soundOn() {
+  listening = true;
+  sound.src = AUDIO + "/audio.wav?t=" + Date.now();
+  sound.hidden = false;
+  listen.textContent = "Sound off";
+  listen.classList.add("active");
+  sound.play().catch(soundOff);
+}
+listen.addEventListener("click", () => (listening ? soundOff() : soundOn()));
+for (const name of ["pause", "ended", "error"]) {
+  sound.addEventListener(name, () => { if (listening) soundOff(); });
+}
 
 function loadVideo() { img.src = VIDEO + "/stream?t=" + Date.now(); }
 img.addEventListener("error", () => setTimeout(loadVideo, 1500));
@@ -158,7 +180,7 @@ async function refresh() {
     document.getElementById("clients").textContent = data.video ? data.video.clients : "-";
     const a = data.audio;
     document.getElementById("audio").textContent =
-      !a ? "-" : (!a.capturing ? "not captured (nobody is listening; press play)"
+      !a ? "-" : (!a.capturing ? "not captured (nobody is listening; press Sound on)"
         : (a.peak_dbfs_last_second === null ? "silence" : a.peak_dbfs_last_second + " dBFS"));
   } catch (e) { /* the box may be restarting a service */ }
 }

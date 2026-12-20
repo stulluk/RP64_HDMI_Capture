@@ -42,7 +42,7 @@ There is no login: everybody on the LAN can read the streams and switch the mode
 
 `http://192.168.1.36:8080/` lists the sticks; `http://192.168.1.36:8080/ms3` shows the live
 picture of ms3, what the stick delivers (resolution, frames per second), the audio level,
-a player for the sound, and one button per mode:
+a "Sound on" button, and one button per mode:
 
 | Button | Mode |
 |---|---|
@@ -157,8 +157,9 @@ HDMI source -> capture stick -> USB port or hub -> rp64
   are passed through, not re-encoded.
 - Audio: `board/files/hdmi_audio_httpd.py` runs one `arecord` per stick, only while a
   client reads, and copies the samples to every HTTP client. On the control page the
-  player's pause closes the connection, so pausing stops the capture too. A client that
-  stops reading without closing is cut off after about 2 s. The MS2109 announces "96000 Hz mono"; the data is 48000 Hz
+  sound is off until "Sound on" is pressed; "Sound off" or pause on the player closes the
+  connection, so the capture stops too. A client that stops reading without closing is
+  cut off after about 2 s. The MS2109 announces "96000 Hz mono"; the data is 48000 Hz
   stereo, interleaved, and the stereo pairs start at the second sample. The server reads
   the stream as announced, drops the first sample and serves it as 48000 Hz stereo.
 - Settings per stick: `/etc/rp64-hdmi-capture/msN.env` on the box (ports, resolution,
@@ -338,10 +339,74 @@ core that runs slowly at low load. Since then `arecord` runs only while a client
 - A client that connects and then stops reading (what a paused player does): cut off by
   the box after a few seconds, capture off.
 - `/level` answers after about one second (ms4 -6.6 dBFS, ms3 -9.1 dBFS in the test).
-- Not tested in a browser: pressing play and pause on the control page with a real click.
-  The automated browser could not click the player, and Chrome refuses to start sound from
-  a script. The page logic (pause closes the connection) is covered only by the two client
-  tests above.
+- Control page in Chrome, real clicks: "Sound on" starts the capture (1 client, sound
+  plays), "Sound off" and pause on the player both end it (0 clients after 1 s, capture off
+  after 5 s). A first version re-armed an idle player with the stream address: Chrome
+  downloads such an address at once, even with `preload="none"`, and the capture never
+  stopped while the page was open. That is why the idle player now has no address at all.
+
+### Encoding YUV on the board instead of taking MJPEG from the stick (experiment, 2026-12-20)
+
+Question: if a stick delivers uncompressed YUV (ms4 on a real USB 3 link), what does it cost
+to compress it on the RK3399, and is the result better than the stick's own MJPEG?
+
+Test clip: 40 frames of real uncompressed 1920x1080 YUYV from ms3 (its YUYV mode gives only
+5 fps, so the clip was stored in RAM and fed to the encoders at full speed). Quality is
+measured against that clip (PSNR over all planes, SSIM). The board ran its normal streams
+meanwhile.
+
+| Encoder on the board | Speed at 1080p | CPU | Memory | Frame size | PSNR / SSIM |
+|---|---|---|---|---|---|
+| Hardware JPEG (`rockchip,rk3399-vpu-enc`), quality 50 | 64 fps | 53 % of one core | 36 MB | 92 kB | 43.1 dB / 0.979 |
+| Hardware JPEG, quality 80 | 64 fps | 53 % of one core | 36 MB | 162 kB | 46.4 dB / 0.988 |
+| Hardware JPEG, quality 90 | 64 fps | 54 % of one core | 36 MB | 253 kB | 48.8 dB / 0.992 |
+| Hardware JPEG, quality 95 | 64 fps | 54 % of one core | 36 MB | 405 kB | 50.6 dB / 0.994 |
+| Software JPEG (ffmpeg), 4:2:2, about quality 86, one A72 core | 15.6 fps | 99 % of one core | 184 MB | 146 kB | 47.8 dB / 0.989 |
+| Software JPEG (ffmpeg), same, all six cores | 42 fps | 448 % | 293 MB | 146 kB | 47.8 dB / 0.989 |
+| Software JPEG (uStreamer CPU encoder, libjpeg-turbo), quality 80 | 55 ms CPU per frame: about 18 fps per core | | 20 MB | 172 kB | not measured |
+| Software H.264 (x264 ultrafast, crf 18), all cores | 24 fps | 331 % | 189 MB | 95 kB | 46.7 dB / 0.985 |
+| Software H.264 (x264 ultrafast, crf 23), all cores | 24.5 fps | 339 % | 187 MB | 48 kB | 44.2 dB / 0.979 |
+| Software H.264 (x264 veryfast, crf 23), all cores | 9.6 fps | 329 % | 197 MB | 34 kB | 43.5 dB / 0.982 |
+
+For comparison, the MJPEG of the stick itself (ms3, same programme, seconds before and
+after the clip): 4:2:2, quantisation table of about JPEG quality 75, 193 kB and 263 kB per
+frame in the two takes. The stick delivers it at no CPU cost; the box only passes it on
+(3-5 % of one core).
+
+What this says:
+
+- **The hardware JPEG encoder is the only one that keeps up.** 64 fps at 1080p with half a
+  core, and most of that half core is copying the 4 MB raw frames, not encoding. Software
+  JPEG needs all six cores for 42 fps; software H.264 does not reach 30 fps at 1080p.
+- **Quality is not the argument.** At quality 80 the hardware encoder is already as close
+  to the uncompressed picture as the software encoders, with frames of 162 kB. Its output
+  is 4:2:0 (half the vertical colour resolution of the stick's 4:2:2).
+- **Bandwidth:** hardware JPEG at quality 80 is about 39 Mbit/s at 30 fps and 78 Mbit/s at
+  60 fps. H.264 would be 3-4 times smaller for the same quality but costs 3.3 cores, adds
+  latency, and a browser cannot show it in a plain `<img>` like MJPEG.
+- **The price of the YUV path is the USB side.** 1080p60 YUYV is 2 Gbit/s over USB 3, it
+  needs a SuperSpeed link (ms4 came up at 480 Mbit/s on this board), and one such stick
+  fills the bus. An MJPEG stick needs 35-75 Mbit/s, so three fit on the board at once.
+- **So:** for these sticks MJPEG from the stick stays the better default: no CPU, no extra
+  memory, any USB port. Encoding on the board would pay off only for what the stick cannot
+  do in MJPEG: 1080p60 from ms4, or a chosen quality and bit rate.
+
+What it would take, and what went wrong on the way:
+
+- uStreamer 5.4 cannot use the RK3399 encoder: `--encoder=M2M-IMAGE --m2m-device=<vpu-enc>`
+  fails with "Compression failed" and falls back to the CPU encoder. A small program of
+  our own (or GStreamer) would have to drive the encoder.
+- The encoder works on 16-line blocks: a 1080-line picture is handled as 1088 lines.
+- With `v4l2-ctl` the size of the JPEG output buffer has to be given
+  (`--set-fmt-video=...,pixelformat=JPEG,sizeimage=4177920`). Without it the buffer keeps
+  the size of the 96x32 default, the encoder writes past it, the kernel logs
+  `rk_iommu ... Page fault` and the encoder hangs until the driver is rebound
+  (`hantro-vpu`, device `ff650000.video-codec`).
+- The comparison of the same picture between the stick's MJPEG and the encoders is not
+  exact: the stick cannot send YUV and MJPEG at the same time. A static region (news
+  banner) was tried, but its background is animated, so its numbers are not used.
+- Not measured: the real pipeline with a full-rate YUV stick (USB capture of 2 Gbit/s plus
+  encoding), and picture quality of the stick's MJPEG against uncompressed truth.
 
 Not measured for ms4: picture quality against the MS2109 at the same source (it compresses
 more: 35 Mbit/s at 1080p30, the MS2109 54-67), a 4K source at its input, and the delay
