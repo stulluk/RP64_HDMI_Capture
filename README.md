@@ -533,9 +533,12 @@ Not measured:
   eMMC system only.
 - ALSA card numbers change between boots (ms3 was card 2, then card 1). Use the names.
 - USB bus numbers change between boots too.
-- Until 2026-12-20 the relay `tasmota-12` powered the board. That evening the board ran
-  on another table while `tasmota-12` was off, so it has another supply there; see the lab
-  file. The sources have their own relays.
+- Power: the relay `tasmota-10` powers the board since 2026-12-20 (`tasmota-12` before the
+  move to another table). The board stays on; it is switched off only together with the PC
+  or the lab, and then with a clean `poweroff` first. The 12 V adapter discharges slowly:
+  the board's power LED went out almost one minute after the relay had switched off. After
+  a clean shutdown, off times of 6 s and 25 s did not start the board again; keep the relay
+  off for 120 s before switching it on. The sources have their own relays.
 - The USB id of ms4 can be changed if a second MS2130 stick ever turns up: its firmware
   sits in a 64 KiB SPI flash that `ms-tools` reads and writes, and both USB device
   descriptors are plain data in it. This was only read, never written.

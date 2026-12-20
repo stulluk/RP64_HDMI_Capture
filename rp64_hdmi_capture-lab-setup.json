@@ -1,11 +1,11 @@
 {
   "project": "RP64_HDMI_Capture",
-  "updated": "2026-12-20 (late evening: ms4 moved to the USB 3.0 Type-A port, ms3 to the hub, ms1 unplugged)",
+  "updated": "2026-12-20 (late evening: ms4 on the USB 3.0 Type-A port, ms3 on the hub, ms1 unplugged; power relay tasmota-10)",
   "board": {
     "model": "Pine64 RockPro64 v2.1 (RK3399, 2 GB), DietPi / Debian 13, kernel 6.18.60",
     "ssh_alias": "rp64",
     "ip": "192.168.1.36",
-    "power_relay": "tasmota-12 until 2026-12-20; that evening the board ran while tasmota-12 was OFF (other supply on the new table, not recorded yet)",
+    "power_relay": "tasmota-10",
     "also": "cold standby of khadas, see /media/KINGDATA/DREJO-PROJECTS/ROCKPRO64",
     "boot_medium_seen": "eMMC only (no SD card, no USB stick plugged in on 2026-12-20)",
     "usb_ports": {
@@ -13,7 +13,9 @@
       "USB 3.0 Type-A (controller usb@fe900000, xhci)": "ms4; it runs at 480 Mbit/s there (not SuperSpeed) and delivers MJPEG",
       "USB 2.0 Type-A (controller fe3c0000, ehci)": "free",
       "USB 2.0 Type-A (controller fe380000, ehci)": "free"
-    }
+    },
+    "power_relay_note": "tasmota-10 (confirmed by Sertac on 2026-12-20). The 12 V 2 A adapter behind it discharges slowly: the board's power LED went out almost one minute after the relay switched off. After a clean poweroff, off times of 6 s and 25 s did not restart the board; keep the relay off for 120 s before switching it on again",
+    "power_policy": "stays on; switched off only with the PC or the lab, clean poweroff first (global rule hdmi_capture_rp64_power)"
   },
   "usb_hub": {
     "model": "VIA Labs hub on the Type-C port; on 2026-12-20 evening only its USB 2.0 side (2109:2817) was listed, no NIC",
