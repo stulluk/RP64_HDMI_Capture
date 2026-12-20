@@ -8,7 +8,9 @@ stream is interrupted for one or two seconds, the audio stream is not touched.
 
 Pages and API (port 8080 by default):
   /                      list of the sticks
-  /msN                   page of one stick: live picture, state, mode buttons
+  /msN                   page of one stick: live picture, state, mode buttons; a click on
+                         the picture shows it on the full screen, a link opens the bare
+                         stream in a new tab
   GET  /api/state?stick=msN   JSON: configured mode, uStreamer state, audio level
   POST /api/mode         JSON {"stick": "msN", "mode": "720p60"}; needs the header
                          "X-Requested-With: hdmi-control" (a web page of another site
@@ -58,7 +60,10 @@ PAGE = """<!doctype html>
   nav a { margin-right: 12px; color: #1d5fbf; text-decoration: none; }
   nav a.here { font-weight: 600; color: #1c2430; }
   .video { background: #000; border-radius: 8px; overflow: hidden; margin: 12px 0; aspect-ratio: 16 / 9; }
-  .video img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .video img { width: 100%; height: 100%; object-fit: contain; display: block; cursor: zoom-in; }
+  .video:fullscreen { border-radius: 0; margin: 0; aspect-ratio: auto; width: 100vw; height: 100vh; }
+  .video:fullscreen img { cursor: zoom-out; }
+  .note a { color: #1d5fbf; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
   button { font: inherit; padding: 9px 16px; border: 1px solid #b9c2cf; border-radius: 8px;
            background: #fff; cursor: pointer; }
@@ -77,7 +82,10 @@ PAGE = """<!doctype html>
 <main>
   <nav id="nav"></nav>
   <h1>HDMI capture __STICK__</h1>
-  <div class="video"><img id="video" alt="live picture of __STICK__"></div>
+  <div class="video" id="frame"><img id="video" alt="live picture of __STICK__"
+    title="click: full screen"></div>
+  <div class="note">Click the picture for full screen (Esc or one more click leaves it).
+    <a id="bare" target="_blank" rel="noopener">Open the stream alone in a new tab</a></div>
   <div class="row" id="buttons"></div>
   <table>
     <tr><td class="k">Mode set</td><td id="mode">...</td></tr>
@@ -192,6 +200,15 @@ setInterval(() => {
 }, 500);
 
 function loadVideo() { img.src = VIDEO + "/stream?t=" + Date.now(); }
+
+// Full screen: the picture of this page is enlarged, so the sound goes on and no second
+// stream connection is opened. The link is for a tab that shows nothing but the stream.
+const frame = document.getElementById("frame");
+document.getElementById("bare").href = VIDEO + "/stream";
+img.addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else frame.requestFullscreen().catch(() => {});
+});
 img.addEventListener("error", () => setTimeout(loadVideo, 1500));
 
 const buttons = document.getElementById("buttons");

@@ -57,6 +57,13 @@ a "Sound on" button with a volume slider, and one button per mode:
 Each stick page shows only the modes that stick really delivers: ms1 to ms3 the four below
 1080p50, ms4 all five. A request for another mode is refused.
 
+A click on the picture shows it on the full screen, scaled to the screen with its 16:9
+shape kept; one more click or Esc goes back. The sound goes on and no second stream
+connection is opened, because it is the same picture of the same page. The link "Open the
+stream alone in a new tab" below the picture opens `http://192.168.1.36:808N/stream`, the
+bare stream without the page (a second reader of the stream; Chrome does not enlarge it
+beyond its own size).
+
 A button writes the mode into `/etc/rp64-hdmi-capture/msN.env` and restarts the video
 stream of that stick. Every reader of that stream is cut off for a moment (the picture was
 back 0.4 s after the request in the test) and then gets the new resolution. The audio
@@ -351,6 +358,12 @@ core that runs slowly at low load. Since then `arecord` runs only while a client
   after 5 s). A first version re-armed an idle player with the stream address: Chrome
   downloads such an address at once, even with `preload="none"`, and the capture never
   stopped while the page was open. That is why the idle player now has no address at all.
+- Full screen by a click on the picture (2026-12-21, a separate headless Chrome driven
+  with real mouse events, ms4 at 1080p50): the click makes the picture frame the full
+  screen element and the picture fills the window with black bars where the shape differs;
+  a second click leaves full screen and the page is as before. Esc was not tested (the
+  browser handles that key itself, not the page). In a browser tab that is not the front
+  tab of its window Chrome refuses full screen ("not granted"); the page then stays as it is.
 
 ### Sound delay on the control page (2026-12-20)
 
