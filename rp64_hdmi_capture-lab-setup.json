@@ -1,6 +1,6 @@
 {
   "project": "RP64_HDMI_Capture",
-  "updated": "2026-12-20 (late evening: ms4 on the USB 3.0 Type-A port, ms3 on the hub, ms1 unplugged; power relay tasmota-10)",
+  "updated": "2026-12-21 about 02:20 (ms1 on the USB 3.0 Type-A port, ms3 on the hub, ms4 on a USB 2.0 Type-A port; ms4 shows another board now; power relay tasmota-10)",
   "board": {
     "model": "Pine64 RockPro64 v2.1 (RK3399, 2 GB), DietPi / Debian 13, kernel 6.18.60",
     "ssh_alias": "rp64",
@@ -10,8 +10,8 @@
     "boot_medium_seen": "eMMC only (no SD card, no USB stick plugged in on 2026-12-20)",
     "usb_ports": {
       "Type-C (controller usb@fe800000, xhci)": "USB hub, ms3 on hub port 2",
-      "USB 3.0 Type-A (controller usb@fe900000, xhci)": "ms4; it runs at 480 Mbit/s there (not SuperSpeed) and delivers MJPEG",
-      "USB 2.0 Type-A (controller fe3c0000, ehci)": "free",
+      "USB 3.0 Type-A (controller usb@fe900000, xhci)": "ms1 (a USB 2.0 device, 480 Mbit/s)",
+      "USB 2.0 Type-A (controller fe3c0000, ehci)": "ms4 (480 Mbit/s, so it delivers MJPEG)",
       "USB 2.0 Type-A (controller fe380000, ehci)": "free"
     },
     "power_relay_note": "tasmota-10 (confirmed by Sertac on 2026-12-20). The 12 V 2 A adapter behind it discharges slowly: the board's power LED went out almost one minute after the relay switched off. After a clean poweroff, off times of 6 s and 25 s did not restart the board; keep the relay off for 120 s before switching it on again",
@@ -27,8 +27,9 @@
       "usb_id": "534d:2101",
       "video_port": 8081,
       "audio_port": 8091,
-      "source": "not plugged in (late evening of 2026-12-20)",
-      "chip": "MS2109"
+      "source": "plugged in, nothing on its HDMI input: colour bars on 2026-12-21 02:10",
+      "chip": "MS2109",
+      "board_port": "USB 3.0 Type-A port, direct"
     },
     "ms2": {
       "usb_id": "534d:2102",
@@ -41,7 +42,7 @@
       "usb_id": "534d:2103",
       "video_port": 8083,
       "audio_port": 8093,
-      "source": "V10 satellite receiver",
+      "source": "V10 satellite receiver (named by Sertac on 2026-12-20); colour bars on 2026-12-21 02:10, so the receiver was off or its cable was moved: not confirmed",
       "source_relay": "tasmota-3",
       "board_port": "hub port 2 (hub on the Type-C port)",
       "chip": "MS2109"
@@ -51,11 +52,11 @@
       "usb_id": "345f:2130 (stock id, 'MACROSILICON USB3.0 UHD')",
       "video_port": 8084,
       "audio_port": 8094,
-      "source": "Turbo4K satellite receiver (192.168.1.230)",
-      "source_relay": "tasmota-7",
-      "board_port": "USB 3.0 Type-A port, direct; enumerates at 480 Mbit/s there, so MJPEG as on a USB 2.0 port"
+      "source": "development TV board of another project (Sertac, 2026-12-21; its name and details are in that project's own lab file); live TV picture at 1080p50 on 2026-12-21 02:10. Before that: Turbo4K satellite receiver",
+      "source_relay": "tasmota-8 (told by the session of that project, not checked here)",
+      "board_port": "USB 2.0 Type-A port (controller fe3c0000), direct"
     }
   },
-  "stream_settings": "late evening of 2026-12-20: ms3 1080p30, ms4 1080p30 (set from the control page); /etc/rp64-hdmi-capture/msN.env on the board. Repository defaults: ms1-ms3 1080p at 25 fps, ms4 1080p at 50 fps",
-  "sources_checked_by": "Sertac named the sources on 2026-12-20 evening (ms3 V10, ms4 Turbo4K); a frame of each stream matched then. Not checked again after the sticks were moved"
+  "stream_settings": "2026-12-21 02:20: ms1 720p60, ms3 1080p30, ms4 1080p50; /etc/rp64-hdmi-capture/msN.env on the board. Repository defaults: ms1-ms3 1080p at 25 fps, ms4 1080p at 50 fps",
+  "sources_checked_by": "2026-12-21 02:10: one frame of each stream looked at (ms1 and ms3 colour bars, ms4 live TV of the other project's board, which Sertac confirmed). Sertac moves the HDMI cables between sources often: treat every source entry here as the last known state, not as a fact"
 }
